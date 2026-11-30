@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type {
+    ActivityEvent,
     Badge,
     PrinterSummary,
     QueueEntry,
@@ -54,6 +55,10 @@ export interface CurrentTaskDetailsProps {
 export interface RobotArmViewProps {
     armId: number;
     onBack: () => void;
+}
+
+export interface ActivityLogProps {
+    events: ActivityEvent[];
 }
 
 export interface AddTaskDialogProps {

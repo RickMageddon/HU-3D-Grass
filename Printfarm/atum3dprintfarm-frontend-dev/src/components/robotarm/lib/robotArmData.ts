@@ -1,4 +1,6 @@
 import type {
+    ActivityEvent,
+    ActivityEventKind,
     ArmRow,
     Badge,
     QueueEntry,
@@ -79,6 +81,30 @@ export function buildRow(arm: RobotArm): ArmRow {
         doneCount: relevant.filter((q) => q.status === "completed").length,
         totalCount: relevant.length,
     };
+}
+
+/** Leidt een activiteitenlog af uit de tijdstempels van de taken van een robotarm (nieuwste eerst). */
+export function buildActivityLog(armId: number): ActivityEvent[] {
+    const events: ActivityEvent[] = [];
+    for (const item of data.robotArmQueue.filter((q) => q.robotArmId === armId)) {
+        const entry = toEntry(item);
+        const push = (kind: ActivityEventKind, timestamp: string | null) => {
+            if (timestamp) events.push({ id: `${item.id}-${kind}`, kind, timestamp, entry });
+        };
+        push("created", item.createdAt);
+        push("started", item.startedAt);
+        if (item.status === "paused") push("paused", item.updatedAt);
+        if (finishedStatuses.includes(item.status)) {
+            push(item.status as ActivityEventKind, item.completedAt ?? item.updatedAt);
+        }
+    }
+    return events.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+}
+
+/** Werkelijke duur in seconden tussen start en einde, of null als die onbekend is. */
+export function actualDuration(item: RobotArmQueueItem): number | null {
+    if (!item.startedAt || !item.completedAt) return null;
+    return Math.max(0, Math.round((Date.parse(item.completedAt) - Date.parse(item.startedAt)) / 1000));
 }
 
 export function describeTask(entry: QueueEntry | undefined): string {

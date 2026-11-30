@@ -2,12 +2,14 @@ import { useMemo, useState } from "react";
 import { Activity, Bot, ChevronLeft, Cpu, Pause, Square } from "lucide-react";
 import { BadgeLabel, ConnectionLabel, useTaskProgress } from "../components/RobotArmBadges";
 import { AddTaskDialog } from "../components/AddTaskDialog";
-import { ArmQueueTable } from "../components/QueueTable";
+import { ActivityLog } from "../components/ActivityLog";
+import { ArmQueueTable, HistoryTable } from "../components/QueueTable";
 import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
 import { Progress } from "../../ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/tabs";
 import {
+    buildActivityLog,
     buildRow,
     data,
     describeTask,
@@ -17,7 +19,7 @@ import {
     queueStatusConfig,
     statusConfig,
 } from "../lib/robotArmData";
-import type { QueueRow } from "../types/robotArm";
+import type { QueueEntry, QueueRow } from "../types/robotArm";
 import type {
     CurrentTaskCardProps,
     CurrentTaskDetailsProps,
@@ -97,6 +99,7 @@ export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
         const arm = data.robotArms.find((a) => a.id === armId);
         return arm ? buildRow(arm) : undefined;
     }, [armId]);
+    const activity = useMemo(() => buildActivityLog(armId), [armId]);
     const [activeTab, setActiveTab] = useState("overview");
 
     const backLink = (
@@ -119,11 +122,10 @@ export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
         );
     }
 
-    const { arm, currentTask, upcoming } = row;
-    const queueRows: QueueRow[] = [...(currentTask ? [currentTask] : []), ...upcoming].map((entry) => ({
-        ...entry,
-        id: entry.item.id,
-    }));
+    const { arm, currentTask, upcoming, history } = row;
+    const toRows = (entries: QueueEntry[]): QueueRow[] => entries.map((entry) => ({ ...entry, id: entry.item.id }));
+    const queueRows = toRows([...(currentTask ? [currentTask] : []), ...upcoming]);
+    const historyRows = toRows(history);
 
     return (
         <div>
@@ -164,10 +166,10 @@ export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
                     <TabsTrigger value="queue" className={tabTriggerClass(activeTab === "queue")}>
                         Taakwachtrij ({queueRows.length})
                     </TabsTrigger>
-                    <TabsTrigger value="history" className={tabTriggerClass(false)} disabled>
-                        Taakgeschiedenis
+                    <TabsTrigger value="history" className={tabTriggerClass(activeTab === "history")}>
+                        Taakgeschiedenis ({historyRows.length})
                     </TabsTrigger>
-                    <TabsTrigger value="activity" className={tabTriggerClass(false)} disabled>
+                    <TabsTrigger value="activity" className={tabTriggerClass(activeTab === "activity")}>
                         Activiteitenlog
                     </TabsTrigger>
                 </TabsList>
@@ -211,6 +213,26 @@ export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
                             <AddTaskDialog armName={arm.name} printers={data.printers} />
                         </div>
                         <ArmQueueTable rows={queueRows} emptyText="Geen taken in de wachtrij" />
+                    </Card>
+                </TabsContent>
+
+                <TabsContent value="history">
+                    <Card className="p-6">
+                        <div className="mb-2">
+                            <h3 className="text-lg text-slate-900">Taakgeschiedenis</h3>
+                            <p className="text-sm text-slate-500">Afgeronde, mislukte en geannuleerde taken.</p>
+                        </div>
+                        <HistoryTable rows={historyRows} emptyText="Nog geen afgeronde taken" />
+                    </Card>
+                </TabsContent>
+
+                <TabsContent value="activity">
+                    <Card className="p-6">
+                        <div className="mb-2">
+                            <h3 className="text-lg text-slate-900">Activiteitenlog</h3>
+                            <p className="text-sm text-slate-500">Alle gebeurtenissen van deze robotarm, nieuwste eerst.</p>
+                        </div>
+                        <ActivityLog events={activity} />
                     </Card>
                 </TabsContent>
             </Tabs>
