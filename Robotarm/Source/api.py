@@ -3,6 +3,7 @@ from Robotarm import FanucRobot
 from RobotarmController import RobotArmController
 from Rack import Rack
 from collections import deque
+import threading
 
 job_queue = deque()
 
@@ -11,7 +12,13 @@ app = FastAPI()
 robot = FanucRobot("10.0.6.10")
 cleanRack = Rack()
 usedRack = Rack()
-controller = RobotArmController(robot, cleanRack, usedRack)
+controller = RobotArmController(job_queue, robot, cleanRack, usedRack)
+worker_thread = threading.Thread(
+    target=controller.process_queue,
+    daemon=True
+)
+
+worker_thread.start()
 
 
 @app.get("/")
@@ -46,3 +53,10 @@ def pause():
 @app.post("/unpause")
 def unpause():
     job_queue.appendleft("unpause")
+
+@app.post("/clearRack/{rack}")
+def clearrack(rack):
+    if rack == "clean":
+        cleanRack.clearUsedSpots()
+    elif rack == "used":
+        usedRack.clearUsedSpots()
