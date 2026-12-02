@@ -99,6 +99,15 @@ export interface QueueRow extends QueueEntry {
     armName?: string;
 }
 
+export type ActivityEventKind = "created" | "started" | "paused" | "completed" | "failed" | "cancelled";
+
+export interface ActivityEvent {
+    id: string;
+    kind: ActivityEventKind;
+    timestamp: string;
+    entry: QueueEntry;
+}
+
 export interface ArmRow {
     id: number;
     arm: RobotArm;

@@ -3,7 +3,9 @@ import { Trash2 } from "lucide-react";
 import { Card } from "../../ui/card";
 import { BadgeLabel } from "./RobotArmBadges";
 import {
+    actualDuration,
     describeTask,
+    formatDateTime,
     formatDuration,
     priorityConfig,
     priorityRank,
@@ -143,6 +145,68 @@ export function ArmQueueTable({ rows, emptyText }: QueueTableProps) {
             keyField="id"
             customStyles={armQueueStyles}
             noTableHead
+            noDataComponent={<div className="p-6 text-slate-500">{emptyText}</div>}
+        />
+    );
+}
+
+const historyColumns: TableColumn<QueueRow>[] = [
+    {
+        name: "Taak",
+        selector: (row) => describeTask(row),
+        cell: (row) => (
+            <div className="min-w-0 py-2">
+                <div className="text-slate-900">{describeTask(row)}</div>
+                <div className="text-xs text-slate-500">{row.printer?.name ?? "Geen printer"}</div>
+            </div>
+        ),
+        sortable: true,
+        grow: 2,
+    },
+    {
+        name: "Gestart",
+        selector: (row) => row.item.startedAt ?? "",
+        cell: (row) => <span className="text-slate-900">{formatDateTime(row.item.startedAt)}</span>,
+        sortable: true,
+    },
+    {
+        name: "Afgerond",
+        selector: (row) => row.item.completedAt ?? row.item.updatedAt,
+        cell: (row) => <span className="text-slate-900">{formatDateTime(row.item.completedAt)}</span>,
+        sortable: true,
+    },
+    {
+        name: "Duur",
+        selector: (row) => actualDuration(row.item) ?? -1,
+        cell: (row) => {
+            const duration = actualDuration(row.item);
+            return (
+                <span className="text-slate-900">
+                    {duration != null ? formatDuration(duration) : "—"}
+                    <span className="text-xs text-slate-500"> / {formatDuration(row.item.estimatedDuration)}</span>
+                </span>
+            );
+        },
+        sortable: true,
+    },
+    {
+        name: "Status",
+        selector: (row) => row.item.status,
+        cell: (row) => <BadgeLabel badge={queueStatusConfig[row.item.status]} withDot={false} />,
+        sortable: true,
+    },
+];
+
+export function HistoryTable({ rows, emptyText }: QueueTableProps) {
+    return (
+        <DataTable
+            columns={historyColumns}
+            data={rows}
+            keyField="id"
+            customStyles={tableStyles}
+            highlightOnHover
+            pagination
+            paginationPerPage={10}
             noDataComponent={<div className="p-6 text-slate-500">{emptyText}</div>}
         />
     );
