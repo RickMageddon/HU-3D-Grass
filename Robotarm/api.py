@@ -16,16 +16,16 @@ from pathlib import Path
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import JSONResponse, PlainTextResponse
 
-import fanuc
+from Source.fanuc_robot import FanucRobot
 
 SRC_DIR = Path(__file__).parent        # sources of the built-in tasks (PRINTER1.LS, ...)
 TASK_DIR = SRC_DIR / "tasks"           # sources of uploaded tasks + registry.json
-SLOTS = fanuc.FanucRobot.SLOTS
+SLOTS = FanucRobot.SLOTS
 NOT_TASKS = {"PI_MOVE"}                # needs registers, not a standalone task
 PROTECTED = NOT_TASKS | {"PI_PING"}    # the API may run but never replace these
 NAME = re.compile(r"[A-Z][A-Z0-9_]{0,15}")
 
-robot = fanuc.FanucRobot()
+robot = FanucRobot()
 app = FastAPI(title="FANUC arm API")
 _lock = threading.Lock()
 _run = {"task": None, "state": "idle", "error": None}  # state: idle | running | done | error

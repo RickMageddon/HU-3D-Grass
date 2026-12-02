@@ -6,7 +6,9 @@ programs and joint moves of J1 and J2.
 
 | File | What it is |
 |---|---|
-| `fanuc.py` | Python client and command line (standard library only, Python 3.9+) |
+| `Source/fanuc_robot.py` | The `FanucRobot` class: the client (standard library only, Python 3.9+) |
+| `fanuc.py` | Command line on top of `FanucRobot` (`python3 fanuc.py -h`) |
+| `api.py` | HTTP API on top of `FanucRobot` (see "HTTP API") |
 | `PI_DISP.LS` | Dispatcher: TP program that waits for commands from the Pi |
 | `PI_MOVE.LS` | Joint move to angles the Pi wrote in registers |
 | `PI_PING.LS` | Test program without motion (only adds 1 to R[100]) |
