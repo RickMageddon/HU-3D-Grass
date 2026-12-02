@@ -247,6 +247,39 @@ Example: a program `PAKOP` that the Pi should start as number 8.
 Numbers 1–7 and 9 are taken (see "Program numbers"); use 8 or 10 and up. Never use 0: it
 means "nothing".
 
+## HTTP API (`api.py`)
+
+```bash
+pip install -r requirements.txt
+uvicorn api:app            # http://127.0.0.1:8000/docs (try it there)
+```
+
+| Call | What it does |
+|---|---|
+| `GET /tasks` | all tasks, and whether each program is on the controller |
+| `GET /tasks/{name}` | the `.LS` source (plain text) |
+| `PUT /tasks/{name}` | create or replace a task; body = `.LS` text, `Content-Type: text/plain` |
+| `DELETE /tasks/{name}` | free the slot of an uploaded task |
+| `POST /tasks/{name}/run` | start it (returns 202 at once) |
+| `GET /run`, `GET /status` | run state; dispatcher, registers, joints, alarms |
+
+```bash
+curl -X PUT -H 'Content-Type: text/plain' --data-binary @PAKOP.LS localhost:8000/tasks/PAKOP
+curl -X POST localhost:8000/tasks/PAKOP/run
+```
+
+- **Built-ins** (`PRINTER1..3`, `SHELVE`, `TEST`, ...) keep their program name; `PUT` replaces them
+  and rewrites `Robotarm/<NAME>.LS`. `PI_MOVE` and `PI_PING` cannot be replaced.
+- **New tasks** go into a free slot `TASK1..TASK25` (R[100] = 10..34, already in `PI_DISP.LS`), so
+  `PI_DISP` never changes. Sources and the name→slot map are in `tasks/`. Max 25 uploaded tasks.
+- After a `PUT`, read the `alarms` in the response: load errors (`ASBN-*`) show up there.
+- One task at a time. `PUT` is refused while a task runs.
+- **Once:** this needs the new `PI_DISP.LS` (TASK slots). Abort `PI_DISP`, select another program,
+  upload it, select `PI_DISP` again (see Setup step 3).
+- There is **no authentication**, and the controller's FTP has none either. It listens on
+  127.0.0.1 only; do not use `--host 0.0.0.0` on a shared network.
+- `python3 test_api.py` tests it offline with a fake robot.
+
 ## Writing `.LS` programs
 
 Minimal joint program (two points, joint angles):

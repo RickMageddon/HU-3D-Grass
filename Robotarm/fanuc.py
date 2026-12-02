@@ -9,7 +9,9 @@ KCL refuses RUN (HOST-238 Protected KCL command), hence the register handshake.
 Run `python3 fanuc.py -h` for the commands.
 """
 import argparse
+import ftplib
 import http.client
+import io
 import json
 import os
 import re
@@ -24,7 +26,9 @@ POSES_FILE = Path(__file__).with_name("poses.json")
 REQ, BUSY = 100, 101  # R[100] = requested program, R[101] = program running
 # Must match the IF lines in PI_DISP.LS.
 PROGRAMS = {"PI_PING": 1, "TEST": 2, "CLAUDE_J6": 3,
-            "PRINTER1": 4, "PRINTER2": 5, "PRINTER3": 6, "SHELVE": 7, "PI_MOVE": 9}
+            "PRINTER1": 4, "PRINTER2": 5, "PRINTER3": 6, "SHELVE": 7, "PI_MOVE": 9,
+            **{f"TASK{i}": 9 + i for i in range(1, 26)}}  # TASK1..25: free slots for api.py uploads
+SLOTS = [p for p in PROGRAMS if p.startswith("TASK")]  # PI_DISP.LS needs one IF line per slot
 MOVE_SPEED, MOVE_JOINTS = 110, 111  # PI_MOVE reads speed % from R[110], J1..J6 from R[111..116]
 
 # Our own joint limits in degrees (J1..J6), checked before every move() call.
@@ -116,6 +120,13 @@ def check_target(target: list[float], speed: float) -> None:
 def programs() -> list[str]:
     """Names of all TP programs on the controller."""
     return re.findall(r"^(\S+)\s+\.TP\s", kcl("DIRECTORY MD:*.TP"), re.M)
+
+
+def upload(program: str, source: str) -> None:
+    """Upload `source` (.LS text) to the controller as `program` (FTP root, anonymous)."""
+    with ftplib.FTP(ROBOT, timeout=10) as ftp:
+        ftp.login()
+        ftp.storbinary(f"STOR {program}.LS", io.BytesIO(source.encode("ascii")))
 
 
 def move(target: list[float], speed: float = 10, timeout: float = 600) -> None:
