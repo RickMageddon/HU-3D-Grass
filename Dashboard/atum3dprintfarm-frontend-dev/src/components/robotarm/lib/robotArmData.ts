@@ -3,6 +3,7 @@ import type {
     ActivityEventKind,
     ArmRow,
     Badge,
+    PrinterSummary,
     QueueEntry,
     QueueRow,
     RobotArm,
@@ -16,6 +17,8 @@ import type {
 import robotArmData from "../data/robotArms.json";
 
 export const data = robotArmData as RobotArmData;
+
+export type PrintersById = Map<number, PrinterSummary>;
 
 export const statusConfig: Record<RobotArmOperationalStatus, Badge> = {
     active: { label: "Actief", color: "#15803d", bg: "#f0fdf4", dot: "#22c55e" },
@@ -49,9 +52,10 @@ export const taskTypeLabels: Record<RobotArmTaskType, string> = {
 export const priorityRank: Record<RobotArmQueuePriority, number> = { high: 0, normal: 1, low: 2 };
 
 const jobsById = new Map(data.printJobs.map((j) => [j.id, j]));
-const printersById = new Map(data.printers.map((p) => [p.id, p]));
+// Printers from the JSON test data; pages can pass their own (e.g. from the API).
+const jsonPrintersById: PrintersById = new Map(data.printers.map((p) => [p.id, p]));
 
-export function toEntry(item: RobotArmQueueItem): QueueEntry {
+export function toEntry(item: RobotArmQueueItem, printersById: PrintersById = jsonPrintersById): QueueEntry {
     return {
         item,
         job: item.printJobId != null ? jobsById.get(item.printJobId) : undefined,
@@ -69,21 +73,25 @@ export function queueForArm(armId: number): RobotArmQueueItem[] {
     return data.robotArmQueue.filter((q) => q.robotArmId === armId);
 }
 
-export function buildRow(arm: RobotArm, queue: RobotArmQueueItem[] = queueForArm(arm.id)): ArmRow {
+export function buildRow(
+    arm: RobotArm,
+    queue: RobotArmQueueItem[] = queueForArm(arm.id),
+    printersById: PrintersById = jsonPrintersById,
+): ArmRow {
     const current = queue.find((q) => q.status === "active") ?? queue.find((q) => q.status === "paused");
     const upcoming = queue
         .filter((q) => q.status === "queued")
         .sort((a, b) => priorityRank[a.priority] - priorityRank[b.priority] || a.createdAt.localeCompare(b.createdAt))
-        .map(toEntry);
+        .map((q) => toEntry(q, printersById));
     const history = queue
         .filter((q) => finishedStatuses.includes(q.status))
         .sort((a, b) => (b.completedAt ?? b.updatedAt).localeCompare(a.completedAt ?? a.updatedAt))
-        .map(toEntry);
+        .map((q) => toEntry(q, printersById));
     const relevant = queue.filter((q) => q.status !== "cancelled");
     return {
         id: arm.id,
         arm,
-        currentTask: current ? toEntry(current) : undefined,
+        currentTask: current ? toEntry(current, printersById) : undefined,
         upcoming,
         history,
         doneCount: relevant.filter((q) => q.status === "completed").length,
@@ -91,10 +99,13 @@ export function buildRow(arm: RobotArm, queue: RobotArmQueueItem[] = queueForArm
     };
 }
 
-export function buildActivityLog(queue: RobotArmQueueItem[]): ActivityEvent[] {
+export function buildActivityLog(
+    queue: RobotArmQueueItem[],
+    printersById: PrintersById = jsonPrintersById,
+): ActivityEvent[] {
     const events: ActivityEvent[] = [];
     for (const item of queue) {
-        const entry = toEntry(item);
+        const entry = toEntry(item, printersById);
         const push = (kind: ActivityEventKind, timestamp: string | null) => {
             if (timestamp) events.push({ id: `${item.id}-${kind}`, kind, timestamp, entry });
         };

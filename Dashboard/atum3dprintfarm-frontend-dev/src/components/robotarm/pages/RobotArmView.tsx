@@ -33,6 +33,7 @@ import {
     toEntry,
     toQueueRows,
 } from "../lib/robotArmData";
+import { useApiPrinters } from "../hooks/useApiPrinters";
 import type {
     ActivityEvent,
     ActivityEventKind,
@@ -160,6 +161,7 @@ function ArmControls({ task, onPause, onResume, onStop }: ArmControlsProps) {
 
 export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
     const baseArm = useMemo(() => data.robotArms.find((a) => a.id === armId), [armId]);
+    const { printers, printersById, error: printersError } = useApiPrinters();
 
     const [queue, setQueue] = useState<RobotArmQueueItem[]>(() => queueForArm(armId));
     const [statusOverride, setStatusOverride] = useState<RobotArmOperationalStatus | null>(null);
@@ -169,11 +171,21 @@ export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
     const row = useMemo(() => {
         if (!baseArm) return undefined;
         const arm = statusOverride ? { ...baseArm, operationalStatus: statusOverride } : baseArm;
-        return buildRow(arm, queue);
-    }, [baseArm, queue, statusOverride]);
+        return buildRow(arm, queue, printersById);
+    }, [baseArm, queue, statusOverride, printersById]);
 
-    const baseActivity = useMemo(() => buildActivityLog(queueForArm(armId)), [armId]);
-    const activity = useMemo(() => [...localEvents, ...baseActivity], [localEvents, baseActivity]);
+    const baseActivity = useMemo(
+        () => buildActivityLog(queueForArm(armId), printersById),
+        [armId, printersById],
+    );
+
+    const activity = useMemo(
+        () => [
+            ...localEvents.map((e) => ({ ...e, entry: toEntry(e.entry.item, printersById) })),
+            ...baseActivity,
+        ],
+        [localEvents, baseActivity, printersById],
+    );
 
     const backLink = (
         <button
@@ -210,7 +222,7 @@ export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
         const updated = { ...currentTask.item, ...patch(currentTask.item, now), updatedAt: now };
         setQueue((items) => items.map((i) => (i.id === updated.id ? updated : i)));
         setLocalEvents((events) => [
-            { id: `local-${updated.id}-${kind}-${now}`, kind, timestamp: now, entry: toEntry(updated) },
+            { id: `local-${updated.id}-${kind}-${now}`, kind, timestamp: now, entry: toEntry(updated, printersById) },
             ...events,
         ]);
         setStatusOverride(armStatus);
@@ -235,7 +247,8 @@ export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
     const warnings = [
         arm.operationalStatus === "error" && "De robotarm meldt een fout. Controleer de arm voordat je verdergaat.",
         arm.connectionStatus !== "connected" &&
-            `Geen verbinding met de robotarm. Laatst gezien: ${formatDateTime(arm.lastSeenAt)}.`,
+        `Geen verbinding met de robotarm. Laatst gezien: ${formatDateTime(arm.lastSeenAt)}.`,
+        printersError && `Printers konden niet worden geladen: ${printersError}`,
     ].filter((w): w is string => Boolean(w));
 
     return (
@@ -318,7 +331,7 @@ export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
                     <SectionCard
                         title="Taakwachtrij"
                         description="De volgorde wordt automatisch bepaald op basis van prioriteit."
-                        action={<AddTaskDialog armName={arm.name} printers={data.printers} />}
+                        action={<AddTaskDialog armName={arm.name} printers={printers} />}
                     >
                         <ArmQueueTable rows={queueRows} emptyText="Geen taken in de wachtrij" />
                     </SectionCard>
