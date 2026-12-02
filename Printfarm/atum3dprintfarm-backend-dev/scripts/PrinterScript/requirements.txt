@@ -1,4 +1,0 @@
-flask
-flask_sock
-websockets
-websocket-client
