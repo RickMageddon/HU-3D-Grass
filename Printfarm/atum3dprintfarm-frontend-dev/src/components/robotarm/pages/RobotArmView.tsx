@@ -1,12 +1,23 @@
 import { useMemo, useState } from "react";
-import { Activity, Bot, ChevronLeft, Cpu, Pause, Square } from "lucide-react";
-import { BadgeLabel, ConnectionLabel, useTaskProgress } from "../components/RobotArmBadges";
+import { Activity, AlertTriangle, Bot, ChevronLeft, Cpu, Pause, Play, Square } from "lucide-react";
+import { BadgeLabel, ConnectionLabel, TaskProgress } from "../components/RobotArmBadges";
 import { AddTaskDialog } from "../components/AddTaskDialog";
 import { ActivityLog } from "../components/ActivityLog";
 import { ArmQueueTable, HistoryTable } from "../components/QueueTable";
+import { SectionCard } from "../components/SectionCard";
+import { Alert, AlertDescription, AlertTitle } from "../../ui/alert";
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+    AlertDialogTrigger,
+} from "../../ui/alert-dialog";
 import { Button } from "../../ui/button";
-import { Card } from "../../ui/card";
-import { Progress } from "../../ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/tabs";
 import {
     buildActivityLog,
@@ -16,11 +27,20 @@ import {
     formatDate,
     formatDateTime,
     formatDuration,
+    queueForArm,
     queueStatusConfig,
     statusConfig,
+    toEntry,
+    toQueueRows,
 } from "../lib/robotArmData";
-import type { QueueEntry, QueueRow } from "../types/robotArm";
 import type {
+    ActivityEvent,
+    ActivityEventKind,
+    RobotArmOperationalStatus,
+    RobotArmQueueItem,
+} from "../types/robotArm";
+import type {
+    ArmControlsProps,
     CurrentTaskCardProps,
     CurrentTaskDetailsProps,
     InfoRowProps,
@@ -28,12 +48,10 @@ import type {
     RobotArmViewProps,
 } from "../types/robotArmProps";
 
-function tabTriggerClass(active: boolean): string {
-    const base = "cursor-pointer px-3 transition-colors";
-    return active
-        ? `${base} bg-[var(--brand-blue)] text-white shadow-sm`
-        : `${base} text-slate-600 hover:bg-slate-100 hover:text-[var(--brand-blue)]`;
-}
+const tabTriggerClass =
+    "cursor-pointer px-3 transition-colors text-slate-600 hover:bg-slate-100 hover:text-[var(--brand-blue)] " +
+    "data-[state=active]:bg-[var(--brand-blue)] data-[state=active]:text-white data-[state=active]:shadow-sm " +
+    "data-[state=active]:hover:bg-[var(--brand-blue-hover)]";
 
 function InfoRow({ label, children }: InfoRowProps) {
     return (
@@ -53,36 +71,27 @@ function InfoTile({ label, value }: InfoTileProps) {
     );
 }
 
-function CurrentTaskCard({ task }: CurrentTaskCardProps) {
+function CurrentTaskCard({ task, pausedMs }: CurrentTaskCardProps) {
     return (
-        <Card className="p-6">
-            <h3 className="flex items-center gap-2 text-slate-900">
-                <Activity className="w-4 h-4 text-[var(--brand-blue)]" />
-                Huidige taak
-            </h3>
-            {task ? <CurrentTaskDetails task={task} /> : <p className="text-sm text-slate-500">Geen actieve taak</p>}
-        </Card>
+        <SectionCard title="Huidige taak" icon={<Activity className="w-4 h-4 text-[var(--brand-blue)]" />}>
+            {task ? (
+                <CurrentTaskDetails task={task} pausedMs={pausedMs} />
+            ) : (
+                <p className="text-sm text-slate-500">Geen actieve taak</p>
+            )}
+        </SectionCard>
     );
 }
 
-function CurrentTaskDetails({ task }: CurrentTaskDetailsProps) {
+function CurrentTaskDetails({ task, pausedMs }: CurrentTaskDetailsProps) {
     const { item, printer } = task;
-    const progress = useTaskProgress(item);
     return (
         <div className="flex flex-col gap-4">
             <div>
                 <div className="text-slate-900">{describeTask(task)}</div>
                 <div className="text-xs text-slate-500">Printer: {printer?.name ?? "—"}</div>
             </div>
-            {progress && (
-                <div>
-                    <div className="flex justify-between text-xs text-slate-600 mb-1">
-                        <span>Voortgang</span>
-                        <span>{progress.percent}%</span>
-                    </div>
-                    <Progress value={progress.percent} />
-                </div>
-            )}
+            <TaskProgress item={item} pausedMs={pausedMs} />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <InfoTile label="Gestart om" value={formatDateTime(item.startedAt)} />
                 <InfoTile label="Geschatte duur" value={formatDuration(item.estimatedDuration)} />
@@ -94,13 +103,77 @@ function CurrentTaskDetails({ task }: CurrentTaskDetailsProps) {
     );
 }
 
+function ArmControls({ task, onPause, onResume, onStop }: ArmControlsProps) {
+    const paused = task?.item.status === "paused";
+    return (
+        <div className="flex gap-2">
+            {paused ? (
+                <Button
+                    variant="outline"
+                    onClick={onResume}
+                    className="cursor-pointer text-green-700 border-green-200 hover:text-green-800"
+                >
+                    <Play className="w-4 h-4" />
+                    Hervat
+                </Button>
+            ) : (
+                <Button
+                    variant="outline"
+                    onClick={onPause}
+                    disabled={!task}
+                    className="cursor-pointer text-[var(--brand-blue)] border-[var(--brand-blue-light)] hover:text-[var(--brand-blue-dark)]"
+                >
+                    <Pause className="w-4 h-4" />
+                    Pauzeer
+                </Button>
+            )}
+            <AlertDialog>
+                <AlertDialogTrigger asChild>
+                    <Button
+                        variant="outline"
+                        disabled={!task}
+                        className="cursor-pointer text-red-600 border-red-200 hover:text-red-700"
+                    >
+                        <Square className="w-4 h-4" />
+                        Stop
+                    </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                    <AlertDialogHeader>
+                        <AlertDialogTitle>Taak stoppen?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                            De huidige taak ({describeTask(task)}) wordt geannuleerd en verplaatst naar de
+                            taakgeschiedenis. Dit kan niet ongedaan worden gemaakt.
+                        </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel className="cursor-pointer">Annuleren</AlertDialogCancel>
+                        <AlertDialogAction onClick={onStop} className="cursor-pointer bg-red-600 hover:bg-red-700">
+                            Stop taak
+                        </AlertDialogAction>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+        </div>
+    );
+}
+
 export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
+    const baseArm = useMemo(() => data.robotArms.find((a) => a.id === armId), [armId]);
+
+    const [queue, setQueue] = useState<RobotArmQueueItem[]>(() => queueForArm(armId));
+    const [statusOverride, setStatusOverride] = useState<RobotArmOperationalStatus | null>(null);
+    const [pausedMsByTask, setPausedMsByTask] = useState<Record<number, number>>({});
+    const [localEvents, setLocalEvents] = useState<ActivityEvent[]>([]);
+
     const row = useMemo(() => {
-        const arm = data.robotArms.find((a) => a.id === armId);
-        return arm ? buildRow(arm) : undefined;
-    }, [armId]);
-    const activity = useMemo(() => buildActivityLog(armId), [armId]);
-    const [activeTab, setActiveTab] = useState("overview");
+        if (!baseArm) return undefined;
+        const arm = statusOverride ? { ...baseArm, operationalStatus: statusOverride } : baseArm;
+        return buildRow(arm, queue);
+    }, [baseArm, queue, statusOverride]);
+
+    const baseActivity = useMemo(() => buildActivityLog(queueForArm(armId)), [armId]);
+    const activity = useMemo(() => [...localEvents, ...baseActivity], [localEvents, baseActivity]);
 
     const backLink = (
         <button
@@ -123,9 +196,47 @@ export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
     }
 
     const { arm, currentTask, upcoming, history } = row;
-    const toRows = (entries: QueueEntry[]): QueueRow[] => entries.map((entry) => ({ ...entry, id: entry.item.id }));
-    const queueRows = toRows([...(currentTask ? [currentTask] : []), ...upcoming]);
-    const historyRows = toRows(history);
+    const queueRows = toQueueRows([...(currentTask ? [currentTask] : []), ...upcoming]);
+    const historyRows = toQueueRows(history);
+    const pausedMs = currentTask ? pausedMsByTask[currentTask.item.id] : undefined;
+
+    const updateCurrentTask = (
+        kind: ActivityEventKind,
+        patch: (item: RobotArmQueueItem, now: string) => Partial<RobotArmQueueItem>,
+        armStatus: RobotArmOperationalStatus,
+    ) => {
+        if (!currentTask) return;
+        const now = new Date().toISOString();
+        const updated = { ...currentTask.item, ...patch(currentTask.item, now), updatedAt: now };
+        setQueue((items) => items.map((i) => (i.id === updated.id ? updated : i)));
+        setLocalEvents((events) => [
+            { id: `local-${updated.id}-${kind}-${now}`, kind, timestamp: now, entry: toEntry(updated) },
+            ...events,
+        ]);
+        setStatusOverride(armStatus);
+    };
+
+    const handlePause = () => updateCurrentTask("paused", () => ({ status: "paused" }), "paused");
+
+    const handleResume = () =>
+        updateCurrentTask(
+            "resumed",
+            (item) => {
+                const pausedFor = Math.max(0, Date.now() - Date.parse(item.updatedAt));
+                setPausedMsByTask((m) => ({ ...m, [item.id]: (m[item.id] ?? 0) + pausedFor }));
+                return { status: "active" };
+            },
+            "active",
+        );
+
+    const handleStop = () =>
+        updateCurrentTask("cancelled", (_item, now) => ({ status: "cancelled", completedAt: now }), "idle");
+
+    const warnings = [
+        arm.operationalStatus === "error" && "De robotarm meldt een fout. Controleer de arm voordat je verdergaat.",
+        arm.connectionStatus !== "connected" &&
+            `Geen verbinding met de robotarm. Laatst gezien: ${formatDateTime(arm.lastSeenAt)}.`,
+    ].filter((w): w is string => Boolean(w));
 
     return (
         <div>
@@ -146,41 +257,43 @@ export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
                     </div>
                 </div>
 
-                <div className="flex gap-2">
-                    <Button variant="outline" className="cursor-pointer text-blue-600 border-blue-200 hover:text-blue-700">
-                        <Pause className="w-4 h-4" />
-                        Pauzeer
-                    </Button>
-                    <Button variant="outline" className="cursor-pointer text-red-600 border-red-200 hover:text-red-700">
-                        <Square className="w-4 h-4" />
-                        Stop
-                    </Button>
-                </div>
+                <ArmControls task={currentTask} onPause={handlePause} onResume={handleResume} onStop={handleStop} />
             </div>
 
-            <Tabs value={activeTab} onValueChange={setActiveTab} className="gap-6">
+            {warnings.length > 0 && (
+                <Alert variant="destructive" className="mb-6">
+                    <AlertTriangle className="w-4 h-4" />
+                    <AlertTitle>Aandacht vereist</AlertTitle>
+                    <AlertDescription>
+                        {warnings.map((w) => (
+                            <p key={w}>{w}</p>
+                        ))}
+                    </AlertDescription>
+                </Alert>
+            )}
+
+            <Tabs defaultValue="overview" className="gap-6">
                 <TabsList>
-                    <TabsTrigger value="overview" className={tabTriggerClass(activeTab === "overview")}>
+                    <TabsTrigger value="overview" className={tabTriggerClass}>
                         Overzicht
                     </TabsTrigger>
-                    <TabsTrigger value="queue" className={tabTriggerClass(activeTab === "queue")}>
+                    <TabsTrigger value="queue" className={tabTriggerClass}>
                         Taakwachtrij ({queueRows.length})
                     </TabsTrigger>
-                    <TabsTrigger value="history" className={tabTriggerClass(activeTab === "history")}>
+                    <TabsTrigger value="history" className={tabTriggerClass}>
                         Taakgeschiedenis ({historyRows.length})
                     </TabsTrigger>
-                    <TabsTrigger value="activity" className={tabTriggerClass(activeTab === "activity")}>
+                    <TabsTrigger value="activity" className={tabTriggerClass}>
                         Activiteitenlog
                     </TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="overview">
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        <Card className="p-6">
-                            <h3 className="flex items-center gap-2 text-slate-900">
-                                <Cpu className="w-4 h-4 text-[var(--brand-blue)]" />
-                                Robotarm informatie
-                            </h3>
+                        <SectionCard
+                            title="Robotarm informatie"
+                            icon={<Cpu className="w-4 h-4 text-[var(--brand-blue)]" />}
+                        >
                             <dl>
                                 <InfoRow label="Naam">{arm.name}</InfoRow>
                                 <InfoRow label="ID">{arm.id}</InfoRow>
@@ -194,46 +307,36 @@ export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
                                 <InfoRow label="Verbinding">
                                     <ConnectionLabel connection={arm.connectionStatus} />
                                 </InfoRow>
-                                <InfoRow label="Gekoppelde printer">{currentTask?.printer?.name ?? "—"}</InfoRow>
+                                <InfoRow label="Laatst gezien">{formatDateTime(arm.lastSeenAt)}</InfoRow>
                             </dl>
-                        </Card>
-                        <CurrentTaskCard task={currentTask} />
+                        </SectionCard>
+                        <CurrentTaskCard task={currentTask} pausedMs={pausedMs} />
                     </div>
                 </TabsContent>
 
                 <TabsContent value="queue">
-                    <Card className="p-6">
-                        <div className="flex items-start justify-between gap-4 mb-2">
-                            <div>
-                                <h3 className="text-lg text-slate-900">Taakwachtrij</h3>
-                                <p className="text-sm text-slate-500">
-                                    De volgorde wordt automatisch bepaald op basis van prioriteit.
-                                </p>
-                            </div>
-                            <AddTaskDialog armName={arm.name} printers={data.printers} />
-                        </div>
+                    <SectionCard
+                        title="Taakwachtrij"
+                        description="De volgorde wordt automatisch bepaald op basis van prioriteit."
+                        action={<AddTaskDialog armName={arm.name} printers={data.printers} />}
+                    >
                         <ArmQueueTable rows={queueRows} emptyText="Geen taken in de wachtrij" />
-                    </Card>
+                    </SectionCard>
                 </TabsContent>
 
                 <TabsContent value="history">
-                    <Card className="p-6">
-                        <div className="mb-2">
-                            <h3 className="text-lg text-slate-900">Taakgeschiedenis</h3>
-                            <p className="text-sm text-slate-500">Afgeronde, mislukte en geannuleerde taken.</p>
-                        </div>
+                    <SectionCard title="Taakgeschiedenis" description="Afgeronde, mislukte en geannuleerde taken.">
                         <HistoryTable rows={historyRows} emptyText="Nog geen afgeronde taken" />
-                    </Card>
+                    </SectionCard>
                 </TabsContent>
 
                 <TabsContent value="activity">
-                    <Card className="p-6">
-                        <div className="mb-2">
-                            <h3 className="text-lg text-slate-900">Activiteitenlog</h3>
-                            <p className="text-sm text-slate-500">Alle gebeurtenissen van deze robotarm, nieuwste eerst.</p>
-                        </div>
+                    <SectionCard
+                        title="Activiteitenlog"
+                        description="Alle gebeurtenissen van deze robotarm, nieuwste eerst."
+                    >
                         <ActivityLog events={activity} />
-                    </Card>
+                    </SectionCard>
                 </TabsContent>
             </Tabs>
         </div>

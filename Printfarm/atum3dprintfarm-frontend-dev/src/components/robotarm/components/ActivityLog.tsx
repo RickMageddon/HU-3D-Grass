@@ -8,6 +8,7 @@ const eventConfig: Record<ActivityEventKind, { label: string; icon: ReactNode; c
     created: { label: "Taak toegevoegd", icon: <Plus className="w-4 h-4" />, color: "#1d4ed8", bg: "#eff6ff" },
     started: { label: "Taak gestart", icon: <Play className="w-4 h-4" />, color: "#15803d", bg: "#f0fdf4" },
     paused: { label: "Taak gepauzeerd", icon: <Pause className="w-4 h-4" />, color: "#b45309", bg: "#fffbeb" },
+    resumed: { label: "Taak hervat", icon: <Play className="w-4 h-4" />, color: "#15803d", bg: "#f0fdf4" },
     completed: { label: "Taak voltooid", icon: <CheckCircle2 className="w-4 h-4" />, color: "#15803d", bg: "#f0fdf4" },
     failed: { label: "Taak mislukt", icon: <XCircle className="w-4 h-4" />, color: "#b91c1c", bg: "#fef2f2" },
     cancelled: { label: "Taak geannuleerd", icon: <Ban className="w-4 h-4" />, color: "#475569", bg: "#f1f5f9" },

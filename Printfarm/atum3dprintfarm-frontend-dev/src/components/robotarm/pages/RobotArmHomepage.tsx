@@ -19,6 +19,7 @@ import {
     priorityConfig,
     queueStatusConfig,
     statusConfig,
+    toQueueRows,
     taskTypeLabels,
 } from "../lib/robotArmData";
 
@@ -105,7 +106,7 @@ export const RobotArmHomepage = ({ onSelectArm }: RobotArmHomepageProps) => {
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState<RobotArmOperationalStatus | "all">("all");
 
-    const rows = useMemo(() => data.robotArms.map(buildRow), []);
+    const rows = useMemo(() => data.robotArms.map((arm) => buildRow(arm)), []);
     const armColumns = useMemo(
         () => buildArmColumns(onSelectArm).map((col) => ({ ...col, sortable: true })),
         [onSelectArm],
@@ -134,7 +135,7 @@ export const RobotArmHomepage = ({ onSelectArm }: RobotArmHomepageProps) => {
 
     const queueRows: QueueRow[] = rows.flatMap((r) => {
         const current = r.currentTask ? [r.currentTask] : [];
-        return [...current, ...r.upcoming].map((entry) => ({ ...entry, id: entry.item.id, armName: r.arm.name }));
+        return toQueueRows([...current, ...r.upcoming], r.arm.name);
     });
 
     const rowsWithTask = rows.filter((r) => r.currentTask);

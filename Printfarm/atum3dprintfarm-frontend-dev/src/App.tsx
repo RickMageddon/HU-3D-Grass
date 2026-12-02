@@ -62,7 +62,7 @@ export default function App() {
         return <SensorsView />;
       case "robotarm":
         return selectedRobotArmId !== null ? (
-          <RobotArmView armId={selectedRobotArmId} onBack={() => setSelectedRobotArmId(null)} />
+          <RobotArmView key={selectedRobotArmId} armId={selectedRobotArmId} onBack={() => setSelectedRobotArmId(null)} />
         ) : (
           <RobotArmHomepage onSelectArm={setSelectedRobotArmId} />
         );

@@ -99,7 +99,7 @@ export interface QueueRow extends QueueEntry {
     armName?: string;
 }
 
-export type ActivityEventKind = "created" | "started" | "paused" | "completed" | "failed" | "cancelled";
+export type ActivityEventKind = "created" | "started" | "paused" | "resumed" | "completed" | "failed" | "cancelled";
 
 export interface ActivityEvent {
     id: string;

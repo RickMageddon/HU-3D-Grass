@@ -14,18 +14,18 @@ function useNow(intervalMs = 1000): number {
     return now;
 }
 
-/** Live voortgang van een taak op basis van startedAt en estimatedDuration. */
-export function useTaskProgress(item: RobotArmQueueItem) {
+export function useTaskProgress(item: RobotArmQueueItem, pausedMs = 0) {
     const now = useNow();
     if (!item.startedAt) return null;
     const until = item.status === "paused" ? Date.parse(item.updatedAt) : now;
-    const elapsed = Math.max(0, Math.floor((until - Date.parse(item.startedAt)) / 1000));
-    const percent = Math.min(100, Math.round((elapsed / item.estimatedDuration) * 100));
+    const elapsed = Math.max(0, Math.floor((until - Date.parse(item.startedAt) - pausedMs) / 1000));
+    const percent =
+        item.estimatedDuration > 0 ? Math.min(100, Math.round((elapsed / item.estimatedDuration) * 100)) : 100;
     return { percent, remaining: item.estimatedDuration - elapsed };
 }
 
-export function TaskProgress({ item }: TaskProgressProps) {
-    const progress = useTaskProgress(item);
+export function TaskProgress({ item, pausedMs }: TaskProgressProps) {
+    const progress = useTaskProgress(item, pausedMs);
     if (!progress) return null;
     const { percent, remaining } = progress;
     return (
@@ -58,9 +58,9 @@ export function BadgeLabel({ badge, withDot = true }: BadgeLabelProps) {
 export function ConnectionLabel({ connection }: ConnectionLabelProps) {
     const connected = connection === "connected";
     const Icon = connected ? Wifi : WifiOff;
-    const label = connected ? "Connected" : connection === "error" ? "Verbindingsfout" : "Disconnected";
+    const label = connected ? "Verbonden" : connection === "error" ? "Verbindingsfout" : "Niet verbonden";
     return (
-        <span className="inline-flex items-center gap-1 text-sm" style={{ color: connected ? "#16a34a" : "#dc2626" }}>
+        <span className={`inline-flex items-center gap-1 text-sm ${connected ? "text-green-600" : "text-red-600"}`}>
             <Icon className="w-4 h-4" />
             {label}
         </span>

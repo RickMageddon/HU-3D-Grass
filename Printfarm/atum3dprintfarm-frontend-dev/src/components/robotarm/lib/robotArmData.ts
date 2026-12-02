@@ -4,6 +4,7 @@ import type {
     ArmRow,
     Badge,
     QueueEntry,
+    QueueRow,
     RobotArm,
     RobotArmData,
     RobotArmOperationalStatus,
@@ -17,10 +18,10 @@ import robotArmData from "../data/robotArms.json";
 export const data = robotArmData as RobotArmData;
 
 export const statusConfig: Record<RobotArmOperationalStatus, Badge> = {
-    active: { label: "Active", color: "#15803d", bg: "#f0fdf4", dot: "#22c55e" },
-    idle: { label: "Idle", color: "#475569", bg: "#f1f5f9", dot: "#94a3b8" },
-    paused: { label: "Paused", color: "#b45309", bg: "#fffbeb", dot: "#f59e0b" },
-    error: { label: "Error", color: "#b91c1c", bg: "#fef2f2", dot: "#ef4444" },
+    active: { label: "Actief", color: "#15803d", bg: "#f0fdf4", dot: "#22c55e" },
+    idle: { label: "Inactief", color: "#475569", bg: "#f1f5f9", dot: "#94a3b8" },
+    paused: { label: "Gepauzeerd", color: "#b45309", bg: "#fffbeb", dot: "#f59e0b" },
+    error: { label: "Fout", color: "#b91c1c", bg: "#fef2f2", dot: "#ef4444" },
 };
 
 export const queueStatusConfig: Record<RobotArmQueueStatus, Badge> = {
@@ -58,10 +59,17 @@ export function toEntry(item: RobotArmQueueItem): QueueEntry {
     };
 }
 
+export function toQueueRows(entries: QueueEntry[], armName?: string): QueueRow[] {
+    return entries.map((entry) => ({ ...entry, id: entry.item.id, armName }));
+}
+
 const finishedStatuses: RobotArmQueueStatus[] = ["completed", "failed", "cancelled"];
 
-export function buildRow(arm: RobotArm): ArmRow {
-    const queue = data.robotArmQueue.filter((q) => q.robotArmId === arm.id);
+export function queueForArm(armId: number): RobotArmQueueItem[] {
+    return data.robotArmQueue.filter((q) => q.robotArmId === armId);
+}
+
+export function buildRow(arm: RobotArm, queue: RobotArmQueueItem[] = queueForArm(arm.id)): ArmRow {
     const current = queue.find((q) => q.status === "active") ?? queue.find((q) => q.status === "paused");
     const upcoming = queue
         .filter((q) => q.status === "queued")
@@ -83,10 +91,9 @@ export function buildRow(arm: RobotArm): ArmRow {
     };
 }
 
-/** Leidt een activiteitenlog af uit de tijdstempels van de taken van een robotarm (nieuwste eerst). */
-export function buildActivityLog(armId: number): ActivityEvent[] {
+export function buildActivityLog(queue: RobotArmQueueItem[]): ActivityEvent[] {
     const events: ActivityEvent[] = [];
-    for (const item of data.robotArmQueue.filter((q) => q.robotArmId === armId)) {
+    for (const item of queue) {
         const entry = toEntry(item);
         const push = (kind: ActivityEventKind, timestamp: string | null) => {
             if (timestamp) events.push({ id: `${item.id}-${kind}`, kind, timestamp, entry });
@@ -101,7 +108,6 @@ export function buildActivityLog(armId: number): ActivityEvent[] {
     return events.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 }
 
-/** Werkelijke duur in seconden tussen start en einde, of null als die onbekend is. */
 export function actualDuration(item: RobotArmQueueItem): number | null {
     if (!item.startedAt || !item.completedAt) return null;
     return Math.max(0, Math.round((Date.parse(item.completedAt) - Date.parse(item.startedAt)) / 1000));

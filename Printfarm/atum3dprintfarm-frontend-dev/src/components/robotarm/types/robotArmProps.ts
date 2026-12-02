@@ -18,6 +18,22 @@ export interface StatCardProps {
 
 export interface TaskProgressProps {
     item: RobotArmQueueItem;
+    pausedMs?: number;
+}
+
+export interface SectionCardProps {
+    title: string;
+    description?: string;
+    icon?: ReactNode;
+    action?: ReactNode;
+    children: ReactNode;
+}
+
+export interface ArmControlsProps {
+    task: QueueEntry | undefined;
+    onPause: () => void;
+    onResume: () => void;
+    onStop: () => void;
 }
 
 export interface BadgeLabelProps {
@@ -46,10 +62,12 @@ export interface InfoTileProps {
 
 export interface CurrentTaskCardProps {
     task: QueueEntry | undefined;
+    pausedMs?: number;
 }
 
 export interface CurrentTaskDetailsProps {
     task: QueueEntry;
+    pausedMs?: number;
 }
 
 export interface RobotArmViewProps {
