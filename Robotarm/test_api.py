@@ -6,18 +6,17 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 import api
-import fanuc
 
 tmp = Path(tempfile.mkdtemp())
 api.SRC_DIR, api.TASK_DIR = tmp, tmp / "tasks"
 (tmp / "PRINTER1.LS").write_text("/PROG  PRINTER1\n/MN\n/END\n")
 
 uploaded, ran = {}, []
-fanuc.upload = lambda program, source: uploaded.__setitem__(program, source)
-fanuc.programs = lambda: ["PRINTER1", "TASK1"]
-fanuc.alarms = lambda n=5: []
-fanuc._check_ready = lambda: None
-fanuc.run = lambda program, timeout=600: (time.sleep(0.2), ran.append(program))
+api.robot.upload = lambda program, source: uploaded.__setitem__(program, source)
+api.robot.programs = lambda: ["PRINTER1", "TASK1"]
+api.robot.alarms = lambda n=5: []
+api.robot.check_ready = lambda: None
+api.robot.run = lambda program, timeout=600: (time.sleep(0.2), ran.append(program))
 
 LS = "/PROG  WHATEVER\n/ATTR\n/MN\n   1:J P[1] 10% FINE ;\n/END\n"
 c = TestClient(api.app)

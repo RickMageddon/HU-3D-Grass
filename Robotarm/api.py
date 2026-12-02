@@ -7,6 +7,7 @@ A "task" is a TP program the Pi can start through PI_DISP. The built-in tasks
 get a free slot program TASK1..TASK25, which PI_DISP already dispatches, so
 PI_DISP never has to change when you add a task.
 """
+import ftplib
 import json
 import re
 import threading
@@ -19,11 +20,12 @@ import fanuc
 
 SRC_DIR = Path(__file__).parent        # sources of the built-in tasks (PRINTER1.LS, ...)
 TASK_DIR = SRC_DIR / "tasks"           # sources of uploaded tasks + registry.json
-SLOTS = fanuc.SLOTS
+SLOTS = fanuc.FanucRobot.SLOTS
 NOT_TASKS = {"PI_MOVE"}                # needs registers, not a standalone task
 PROTECTED = NOT_TASKS | {"PI_PING"}    # the API may run but never replace these
 NAME = re.compile(r"[A-Z][A-Z0-9_]{0,15}")
 
+robot = fanuc.FanucRobot()
 app = FastAPI(title="FANUC arm API")
 _lock = threading.Lock()
 _run = {"task": None, "state": "idle", "error": None}  # state: idle | running | done | error
@@ -50,7 +52,7 @@ def _save_registry(reg: dict[str, str]) -> None:
 
 
 def _builtins() -> list[str]:
-    return [p for p in fanuc.PROGRAMS if p not in SLOTS and p not in NOT_TASKS]
+    return [p for p in robot.PROGRAMS if p not in SLOTS and p not in NOT_TASKS]
 
 
 def _norm(name: str) -> str:
@@ -71,17 +73,17 @@ def _source_file(program: str) -> Path:
 
 @app.get("/status")
 def status():
-    return {"dispatcher_running": fanuc.dispatcher_running(),
-            "R100_request": fanuc.get_reg(fanuc.REQ), "R101_running": fanuc.get_reg(fanuc.BUSY),
-            "joints": fanuc.joints(), "alarms": fanuc.alarms(5), "run": _run}
+    return {"dispatcher_running": robot.dispatcher_running(),
+            "R100_request": robot.get_reg(robot.REQ), "R101_running": robot.get_reg(robot.BUSY),
+            "joints": robot.joints(), "alarms": robot.alarms(5), "run": _run}
 
 
 @app.get("/tasks")
 def list_tasks():
-    on_controller = set(fanuc.programs())
+    on_controller = set(robot.programs())
     reg = _registry()
     names = {**{b: b for b in _builtins()}, **reg}
-    return [{"name": n, "program": p, "number": fanuc.PROGRAMS[p], "builtin": n not in reg,
+    return [{"name": n, "program": p, "number": robot.PROGRAMS[p], "builtin": n not in reg,
              "on_controller": p in on_controller, "editable": p not in PROTECTED}
             for n, p in names.items()]
 
@@ -118,10 +120,10 @@ def put_task(name: str, source: str = Body(..., media_type="text/plain")):
             program = free[0]
         source = re.sub(r"^/PROG\s+\S+", f"/PROG  {program}", source, count=1, flags=re.M)
         try:
-            fanuc.upload(program, source)
+            robot.upload(program, source)
         except UnicodeEncodeError:
             raise HTTPException(422, "source must be plain ASCII")
-        except fanuc.ftplib.error_perm as e:  # e.g. MEMO-015: program still selected on the pendant
+        except ftplib.error_perm as e:  # e.g. MEMO-015: program still selected on the pendant
             raise HTTPException(409, f"controller refused the upload ({e}); on the pendant abort and select another program")
         f = _source_file(program)
         f.parent.mkdir(exist_ok=True)
@@ -129,7 +131,7 @@ def put_task(name: str, source: str = Body(..., media_type="text/plain")):
         if program in SLOTS:
             _save_registry({**reg, name: program})
     # Load errors (ASBN-*) only show up in the alarms: the caller must read them before running.
-    return {"name": name, "program": program, "alarms": fanuc.alarms(3)}
+    return {"name": name, "program": program, "alarms": robot.alarms(3)}
 
 
 @app.delete("/tasks/{name}")
@@ -147,7 +149,7 @@ def delete_task(name: str):
 
 def _worker(program: str):
     try:
-        fanuc.run(program)
+        robot.run(program)
         _run.update(state="done", error=None)
     except Exception as e:  # the thread must report, never die silently
         _run.update(state="error", error=f"{type(e).__name__}: {e}")
@@ -163,7 +165,7 @@ def run_task(name: str):
     with _lock:
         if _run["state"] == "running":
             raise HTTPException(409, f"{_run['task']} is still running")
-        fanuc._check_ready()  # fail now with 409 instead of in the background
+        robot.check_ready()  # fail now with 409 instead of in the background
         _run.update(task=name, state="running", error=None)
         threading.Thread(target=_worker, args=(program,), daemon=True).start()
     return _run
