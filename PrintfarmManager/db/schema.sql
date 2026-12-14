@@ -139,7 +139,9 @@ CREATE TABLE robot_arm (
     location text,
     connectionStatus robot_arm_connection_status,
     operationalStatus robot_arm_operational_status,
-    lastSeenAt TIMESTAMP
+    lastSeenAt TIMESTAMP,
+    createdAt TIMESTAMP,
+    updatedAt TIMESTAMP
 );
 
 CREATE TABLE print_job (

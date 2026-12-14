@@ -1,28 +1,9 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
-from psycopg.errors import UniqueViolation
-from psycopg.rows import dict_row
-from psycopg_pool import AsyncConnectionPool
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from .models import PrinterCreate, PrinterOut
-
-# ---------- settings (reads DATABASE_URL from the environment or .env) ----------
-class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
-    database_url: str
-
-
-settings = Settings()
-
-
-# ---------- database pool ----------
-pool = AsyncConnectionPool(
-    settings.database_url,
-    open=False,
-    kwargs={"row_factory": dict_row},
-)
+from .db import pool
+from .routers import print_jobs, printers, robot_arm_queue, robot_arms
 
 
 @asynccontextmanager
@@ -35,6 +16,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Printfarm manager", lifespan=lifespan)
 
+app.include_router(printers.router)
+app.include_router(robot_arms.router)
+app.include_router(robot_arm_queue.router)
+app.include_router(print_jobs.router)
+
 
 # ---------- endpoints ----------
 @app.get("/health")
@@ -45,32 +31,3 @@ async def health():
     except Exception:
         raise HTTPException(status_code=503, detail="database unavailable")
     return {"status": "ok", "db": "ok"}
-
-
-@app.get("/printers", response_model=list[PrinterOut])
-async def list_printers():
-    async with pool.connection() as conn:
-        cur = await conn.execute(
-            "SELECT id, name, model, status, location, ipAddress AS ip_address FROM printer ORDER BY id"
-        )
-        return await cur.fetchall()
-
-
-@app.post("/printers", response_model=PrinterOut, status_code=201)
-async def create_printer(printer: PrinterCreate):
-    try:
-        async with pool.connection() as conn:
-            cur = await conn.execute(
-                """
-                INSERT INTO printer
-                    (name, model, location, serialNumber, ipAddress, sensorIp, raspberryPiIp)
-                VALUES
-                    (%(name)s, %(model)s, %(location)s, %(serial_number)s,
-                     %(ip_address)s, %(sensor_ip)s, %(raspberry_pi_ip)s)
-                RETURNING id, name, model, status, location, ipAddress AS ip_address
-                """,
-                printer.model_dump(),
-            )
-            return await cur.fetchone()
-    except UniqueViolation:
-        raise HTTPException(status_code=409, detail="A printer with this name already exists")
