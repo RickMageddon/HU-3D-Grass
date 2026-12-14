@@ -1,7 +1,14 @@
+import type { ReactNode } from "react";
 import { Card } from "../../ui/card";
-import type { StatCardProps } from "../types/robotArmProps";
 
-export default function StatsCard({ icon, color, title, value }: StatCardProps) {
+interface StatsCardProps {
+    icon: ReactNode;
+    color: string;
+    title: string;
+    value: string;
+}
+
+export default function StatsCard({ icon, color, title, value }: StatsCardProps) {
     return (
         <Card className="p-6 w-full">
             <div className="flex items-center gap-4">

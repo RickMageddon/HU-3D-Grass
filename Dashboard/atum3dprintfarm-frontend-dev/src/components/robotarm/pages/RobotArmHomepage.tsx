@@ -3,25 +3,28 @@ import DataTable, { type TableColumn } from "react-data-table-component";
 import { Activity, AlertTriangle, Bot, Clock, Filter, ListOrdered, MapPin, Search } from "lucide-react";
 import StatsCard from "../components/StatsCard";
 import { BadgeLabel, ConnectionLabel, TaskProgress } from "../components/RobotArmBadges";
+import { LoadingState, MockDataNotice } from "../components/DataStatus";
 import { QueueTable, tableStyles } from "../components/QueueTable";
 import { Card } from "../../ui/card";
 import { Input } from "../../ui/input";
 import { Progress } from "../../ui/progress";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../../ui/select";
-import type { ArmRow, QueueRow, RobotArmOperationalStatus } from "../types/robotArm";
-import type { RobotArmHomepageProps } from "../types/robotArmProps";
+import { useRobotArmData } from "../hooks/useRobotArmData";
+import type { ArmRow, QueueRow, RobotArmData, RobotArmOperationalStatus } from "../types/robotArm";
 import {
     buildRow,
-    data,
+    createLookups,
     describeTask,
     formatDuration,
     formatTime,
     priorityConfig,
     queueStatusConfig,
+    queueForArm,
     statusConfig,
     toQueueRows,
     taskTypeLabels,
 } from "../lib/robotArmData";
+import "../styles/robotArm.css";
 
 function queuePercent(row: ArmRow): number {
     return row.totalCount ? Math.round((row.doneCount / row.totalCount) * 100) : 0;
@@ -102,11 +105,34 @@ function buildArmColumns(onSelectArm: (armId: number) => void): TableColumn<ArmR
     ];
 }
 
+interface RobotArmHomepageProps {
+    onSelectArm: (armId: number) => void;
+}
+
 export const RobotArmHomepage = ({ onSelectArm }: RobotArmHomepageProps) => {
+    const state = useRobotArmData();
+    if (state.status === "loading") return <LoadingState />;
+    return (
+        <div>
+            {state.source === "mock" && <MockDataNotice reason={state.reason} />}
+            <RobotArmOverview data={state.data} onSelectArm={onSelectArm} />
+        </div>
+    );
+};
+
+interface RobotArmOverviewProps {
+    data: RobotArmData;
+    onSelectArm: (armId: number) => void;
+}
+
+function RobotArmOverview({ data, onSelectArm }: RobotArmOverviewProps) {
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState<RobotArmOperationalStatus | "all">("all");
 
-    const rows = useMemo(() => data.robotArms.map((arm) => buildRow(arm)), []);
+    const rows = useMemo(() => {
+        const lookups = createLookups(data.printJobs, data.printers);
+        return data.robotArms.map((arm) => buildRow(arm, queueForArm(data.robotArmQueue, arm.id), lookups));
+    }, [data]);
     const armColumns = useMemo(
         () => buildArmColumns(onSelectArm).map((col) => ({ ...col, sortable: true })),
         [onSelectArm],
@@ -264,4 +290,4 @@ export const RobotArmHomepage = ({ onSelectArm }: RobotArmHomepageProps) => {
             <QueueTable rows={queueRows} emptyText="Geen taken in de wachtrij" />
         </div>
     );
-};
+}
