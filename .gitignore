@@ -18,6 +18,7 @@ downloads/
 eggs/
 .eggs/
 lib/
+!Dashboard/atum3dprintfarm-frontend-dev/src/**/lib/
 lib64/
 parts/
 sdist/
