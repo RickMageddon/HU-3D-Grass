@@ -13,8 +13,8 @@ export interface RobotArm {
     connectionStatus: RobotArmConnectionStatus;
     operationalStatus: RobotArmOperationalStatus;
     lastSeenAt: string | null;
-    createdAt: string;
-    updatedAt: string;
+    createdAt: string | null;
+    updatedAt: string | null;
 }
 
 export type RobotArmTaskType =

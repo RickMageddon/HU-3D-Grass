@@ -1,42 +1,26 @@
-import { useMemo, useReducer, useRef, useState } from "react";
+import { useMemo, useReducer, useState } from "react";
 import {
     armQueueReducer,
-    applyControlAction,
     controlTransitions,
-    createLocalTask,
     initArmQueueState,
     type ArmQueueAction,
     type ControlAction,
 } from "../lib/armQueueReducer";
-import {
-    createQueueItem,
-    deleteQueueItem,
-    updateQueueItemStatus,
-    type DataSource,
-} from "../lib/robotArmApi";
+import { createQueueItem, deleteQueueItem, updateQueueItemStatus } from "../lib/robotArmApi";
 import { buildActivityLog, createLookups, findCurrentTask, sortNewestFirst, toEntry } from "../lib/robotArmData";
 import type { NewTaskInput, PrintJob, PrinterSummary, RobotArmQueueItem } from "../types/robotArm";
-
-export interface SyncMessage {
-    kind: "info" | "error";
-    text: string;
-}
 
 interface UseArmQueueOptions {
     initialQueue: RobotArmQueueItem[];
     jobs: PrintJob[];
     printers: PrinterSummary[];
-    source: DataSource;
 }
 
-const offlineMessage = "Backend nog niet beschikbaar: de wijziging is alleen in deze browser doorgevoerd.";
-
-export function useArmQueue({ initialQueue, jobs, printers, source }: UseArmQueueOptions) {
+export function useArmQueue({ initialQueue, jobs, printers }: UseArmQueueOptions) {
     const [state, dispatch] = useReducer(armQueueReducer, undefined, () => initArmQueueState(initialQueue, jobs));
     const [loadedQueue] = useState(initialQueue);
     const [pending, setPending] = useState(false);
-    const [message, setMessage] = useState<SyncMessage | null>(null);
-    const nextTempId = useRef(-1);
+    const [message, setMessage] = useState<string | null>(null);
 
     const lookups = useMemo(() => createLookups(state.jobs, printers), [state.jobs, printers]);
 
@@ -50,23 +34,14 @@ export function useArmQueue({ initialQueue, jobs, printers, source }: UseArmQueu
         return sortNewestFirst([...local, ...buildActivityLog(loadedQueue, lookups)]);
     }, [state.localEvents, loadedQueue, lookups]);
 
-    async function sync<T>(
-        request: () => Promise<T>,
-        onSuccess: (result: T) => ArmQueueAction,
-        offlineFallback: () => ArmQueueAction,
-    ): Promise<boolean> {
+    async function sync<T>(request: () => Promise<T>, onSuccess: (result: T) => ArmQueueAction): Promise<boolean> {
         setPending(true);
         setMessage(null);
         try {
             dispatch(onSuccess(await request()));
             return true;
         } catch (err) {
-            if (source === "mock") {
-                dispatch(offlineFallback());
-                setMessage({ kind: "info", text: offlineMessage });
-                return true;
-            }
-            setMessage({ kind: "error", text: err instanceof Error ? err.message : "Actie mislukt" });
+            setMessage(err instanceof Error ? err.message : "Actie mislukt");
             return false;
         } finally {
             setPending(false);
@@ -81,7 +56,15 @@ export function useArmQueue({ initialQueue, jobs, printers, source }: UseArmQueu
         void sync(
             () => updateQueueItemStatus(current.id, status),
             (item) => ({ type: "taskUpdated", item, kind, now }),
-            () => ({ type: "taskUpdated", item: applyControlAction(current, action, now), kind, now }),
+        );
+    }
+
+    function startTask(id: number) {
+        if (findCurrentTask(state.queue)) return;
+        const now = new Date().toISOString();
+        void sync(
+            () => updateQueueItemStatus(id, "active"),
+            (item) => ({ type: "taskUpdated", item, kind: "started", now }),
         );
     }
 
@@ -90,7 +73,6 @@ export function useArmQueue({ initialQueue, jobs, printers, source }: UseArmQueu
         return sync(
             () => createQueueItem(input),
             ({ item, job }) => ({ type: "taskAdded", item, job, now }),
-            () => ({ type: "taskAdded", ...createLocalTask(input, nextTempId.current--, now), now }),
         );
     }
 
@@ -98,7 +80,6 @@ export function useArmQueue({ initialQueue, jobs, printers, source }: UseArmQueu
         const now = new Date().toISOString();
         void sync(
             () => deleteQueueItem(id),
-            () => ({ type: "taskRemoved", id, now }),
             () => ({ type: "taskRemoved", id, now }),
         );
     }
@@ -114,6 +95,7 @@ export function useArmQueue({ initialQueue, jobs, printers, source }: UseArmQueu
         pause: () => control("pause"),
         resume: () => control("resume"),
         stop: () => control("stop"),
+        startTask,
         addTask,
         removeTask,
     };

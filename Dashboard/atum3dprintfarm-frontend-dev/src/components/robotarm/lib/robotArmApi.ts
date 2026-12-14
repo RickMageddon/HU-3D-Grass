@@ -1,5 +1,4 @@
 import { API_BASE_URL } from "../../../lib/api";
-import { mockData } from "../data/mockData";
 import type {
     NewTaskInput,
     PrintJob,
@@ -36,28 +35,14 @@ function sendJson(method: string, body: unknown): RequestInit {
     return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
-export type DataSource = "api" | "mock";
-
-export interface LoadResult {
-    data: RobotArmData;
-    source: DataSource;
-    reason?: string;
-}
-
-export async function loadRobotArmData(signal?: AbortSignal): Promise<LoadResult> {
-    try {
-        const [robotArms, robotArmQueue, printJobs, printers] = await Promise.all([
-            request<RobotArm[]>("/robot-arms", { signal }),
-            request<RobotArmQueueItem[]>("/robot-arm-queue", { signal }),
-            request<PrintJob[]>("/print-jobs", { signal }),
-            request<PrinterSummary[]>("/printers", { signal }),
-        ]);
-        return { data: { robotArms, robotArmQueue, printJobs, printers }, source: "api" };
-    } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") throw err;
-        const reason = err instanceof Error ? err.message : "Onbekende fout";
-        return { data: mockData, source: "mock", reason };
-    }
+export async function loadRobotArmData(signal?: AbortSignal): Promise<RobotArmData> {
+    const [robotArms, robotArmQueue, printJobs, printers] = await Promise.all([
+        request<RobotArm[]>("/robot-arms", { signal }),
+        request<RobotArmQueueItem[]>("/robot-arm-queue", { signal }),
+        request<PrintJob[]>("/print-jobs", { signal }),
+        request<PrinterSummary[]>("/printers", { signal }),
+    ]);
+    return { robotArms, robotArmQueue, printJobs, printers };
 }
 
 export function updateQueueItemStatus(id: number, status: RobotArmQueueStatus): Promise<RobotArmQueueItem> {

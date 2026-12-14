@@ -1,18 +1,29 @@
-import { useEffect, useState } from "react";
-import { loadRobotArmData, type LoadResult } from "../lib/robotArmApi";
+import { useCallback, useEffect, useState } from "react";
+import { loadRobotArmData } from "../lib/robotArmApi";
+import type { RobotArmData } from "../types/robotArm";
 
-export type RobotArmDataState = { status: "loading" } | ({ status: "ready" } & LoadResult);
+export type RobotArmDataState =
+    | { status: "loading" }
+    | { status: "ready"; data: RobotArmData }
+    | { status: "error"; message: string };
 
-export function useRobotArmData(): RobotArmDataState {
+export function useRobotArmData() {
     const [state, setState] = useState<RobotArmDataState>({ status: "loading" });
+    const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         const controller = new AbortController();
+        setState({ status: "loading" });
         loadRobotArmData(controller.signal)
-            .then((result) => setState({ status: "ready", ...result }))
-            .catch(() => {});
+            .then((data) => setState({ status: "ready", data }))
+            .catch((err: unknown) => {
+                if (err instanceof DOMException && err.name === "AbortError") return;
+                setState({ status: "error", message: err instanceof Error ? err.message : "Laden mislukt" });
+            });
         return () => controller.abort();
-    }, []);
+    }, [attempt]);
 
-    return state;
+    const reload = useCallback(() => setAttempt((n) => n + 1), []);
+
+    return { state, reload };
 }

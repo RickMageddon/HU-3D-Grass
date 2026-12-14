@@ -1,7 +1,7 @@
-import { Info, Loader2, X } from "lucide-react";
+import { AlertTriangle, Loader2, RotateCw, X } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "../../ui/alert";
+import { Button } from "../../ui/button";
 import { Card } from "../../ui/card";
-import type { SyncMessage } from "../hooks/useArmQueue";
 
 export function LoadingState() {
     return (
@@ -14,34 +14,38 @@ export function LoadingState() {
     );
 }
 
-interface MockDataNoticeProps {
-    reason?: string;
+interface ErrorStateProps {
+    message: string;
+    onRetry: () => void;
 }
 
-export function MockDataNotice({ reason }: MockDataNoticeProps) {
+export function ErrorState({ message, onRetry }: ErrorStateProps) {
     return (
-        <Alert className="mb-6">
-            <Info className="w-4 h-4" />
-            <AlertTitle>Testdata</AlertTitle>
+        <Alert variant="destructive">
+            <AlertTriangle className="w-4 h-4" />
+            <AlertTitle>Robotarmgegevens konden niet worden geladen</AlertTitle>
             <AlertDescription>
-                <p>De robotarm-endpoints zijn nog niet beschikbaar, daarom wordt testdata getoond.</p>
-                {reason && <p className="text-xs text-slate-500">Reden: {reason}</p>}
+                <p>{message}</p>
+                <Button variant="outline" onClick={onRetry} className="cursor-pointer mt-2 gap-2">
+                    <RotateCw className="w-4 h-4" />
+                    Opnieuw proberen
+                </Button>
             </AlertDescription>
         </Alert>
     );
 }
 
 interface SyncMessageBannerProps {
-    message: SyncMessage;
+    message: string;
     onDismiss: () => void;
 }
 
 export function SyncMessageBanner({ message, onDismiss }: SyncMessageBannerProps) {
     return (
-        <Alert variant={message.kind === "error" ? "destructive" : "default"} className="mb-6">
-            <Info className="w-4 h-4" />
+        <Alert variant="destructive" className="mb-6">
+            <AlertTriangle className="w-4 h-4" />
             <AlertDescription className="flex items-center justify-between gap-4">
-                <span>{message.text}</span>
+                <span>{message}</span>
                 <button
                     type="button"
                     onClick={onDismiss}

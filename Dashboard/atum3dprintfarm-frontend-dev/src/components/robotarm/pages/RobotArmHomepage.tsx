@@ -3,7 +3,7 @@ import DataTable, { type TableColumn } from "react-data-table-component";
 import { Activity, AlertTriangle, Bot, Clock, Filter, ListOrdered, MapPin, Search } from "lucide-react";
 import StatsCard from "../components/StatsCard";
 import { BadgeLabel, ConnectionLabel, TaskProgress } from "../components/RobotArmBadges";
-import { LoadingState, MockDataNotice } from "../components/DataStatus";
+import { ErrorState, LoadingState } from "../components/DataStatus";
 import { QueueTable, tableStyles } from "../components/QueueTable";
 import { Card } from "../../ui/card";
 import { Input } from "../../ui/input";
@@ -110,14 +110,10 @@ interface RobotArmHomepageProps {
 }
 
 export const RobotArmHomepage = ({ onSelectArm }: RobotArmHomepageProps) => {
-    const state = useRobotArmData();
+    const { state, reload } = useRobotArmData();
     if (state.status === "loading") return <LoadingState />;
-    return (
-        <div>
-            {state.source === "mock" && <MockDataNotice reason={state.reason} />}
-            <RobotArmOverview data={state.data} onSelectArm={onSelectArm} />
-        </div>
-    );
+    if (state.status === "error") return <ErrorState message={state.message} onRetry={reload} />;
+    return <RobotArmOverview data={state.data} onSelectArm={onSelectArm} />;
 };
 
 interface RobotArmOverviewProps {

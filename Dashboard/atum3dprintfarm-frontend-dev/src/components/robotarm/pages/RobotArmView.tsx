@@ -4,14 +4,13 @@ import { BadgeLabel, ConnectionLabel, TaskProgress } from "../components/RobotAr
 import { AddTaskDialog } from "../components/AddTaskDialog";
 import { ActivityLog } from "../components/ActivityLog";
 import { ArmControls } from "../components/ArmControls";
-import { LoadingState, MockDataNotice, SyncMessageBanner } from "../components/DataStatus";
+import { ErrorState, LoadingState, SyncMessageBanner } from "../components/DataStatus";
 import { ArmQueueTable, HistoryTable } from "../components/QueueTable";
 import { SectionCard } from "../components/SectionCard";
 import { Alert, AlertDescription, AlertTitle } from "../../ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../ui/tabs";
 import { useArmQueue } from "../hooks/useArmQueue";
 import { useRobotArmData } from "../hooks/useRobotArmData";
-import type { DataSource } from "../lib/robotArmApi";
 import {
     buildRow,
     describeTask,
@@ -24,7 +23,6 @@ import {
     toQueueRows,
 } from "../lib/robotArmData";
 import type { PrintJob, PrinterSummary, QueueEntry, RobotArm, RobotArmQueueItem } from "../types/robotArm";
-// @ts-expect-error CSS imports are handled by the bundler; TypeScript has no CSS module declaration here.
 import "../styles/robotArm.css";
 
 const tabTriggerClass =
@@ -38,7 +36,7 @@ interface RobotArmViewProps {
 }
 
 export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
-    const state = useRobotArmData();
+    const { state, reload } = useRobotArmData();
 
     const backLink = (
         <button
@@ -60,6 +58,15 @@ export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
         );
     }
 
+    if (state.status === "error") {
+        return (
+            <div>
+                {backLink}
+                <ErrorState message={state.message} onRetry={reload} />
+            </div>
+        );
+    }
+
     const arm = state.data.robotArms.find((a) => a.id === armId);
     if (!arm) {
         return (
@@ -73,13 +80,11 @@ export const RobotArmView = ({ armId, onBack }: RobotArmViewProps) => {
     return (
         <div>
             {backLink}
-            {state.source === "mock" && <MockDataNotice reason={state.reason} />}
             <RobotArmDetail
                 arm={arm}
                 initialQueue={queueForArm(state.data.robotArmQueue, armId)}
                 jobs={state.data.printJobs}
                 printers={state.data.printers}
-                source={state.source}
             />
         </div>
     );
@@ -90,11 +95,10 @@ interface RobotArmDetailProps {
     initialQueue: RobotArmQueueItem[];
     jobs: PrintJob[];
     printers: PrinterSummary[];
-    source: DataSource;
 }
 
-function RobotArmDetail({ arm: loadedArm, initialQueue, jobs, printers, source }: RobotArmDetailProps) {
-    const armQueue = useArmQueue({ initialQueue, jobs, printers, source });
+function RobotArmDetail({ arm: loadedArm, initialQueue, jobs, printers }: RobotArmDetailProps) {
+    const armQueue = useArmQueue({ initialQueue, jobs, printers });
     const { arm, currentTask, upcoming, history } = buildRow(loadedArm, armQueue.queue, armQueue.lookups);
 
     const queueRows = toQueueRows([...(currentTask ? [currentTask] : []), ...upcoming]);
@@ -207,8 +211,10 @@ function RobotArmDetail({ arm: loadedArm, initialQueue, jobs, printers, source }
                         <ArmQueueTable
                             rows={queueRows}
                             emptyText="Geen taken in de wachtrij"
+                            onStart={armQueue.startTask}
                             onRemove={armQueue.removeTask}
                             busy={armQueue.pending}
+                            armBusy={Boolean(currentTask)}
                         />
                     </SectionCard>
                 </TabsContent>

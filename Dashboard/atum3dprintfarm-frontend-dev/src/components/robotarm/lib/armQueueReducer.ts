@@ -1,6 +1,5 @@
 import type {
     ActivityEventKind,
-    NewTaskInput,
     PrintJob,
     RobotArmQueueItem,
     RobotArmQueueStatus,
@@ -35,56 +34,6 @@ export const controlTransitions: Record<ControlAction, { status: RobotArmQueueSt
 
 export function initArmQueueState(queue: RobotArmQueueItem[], jobs: PrintJob[]): ArmQueueState {
     return { queue, jobs, pausedMsByTask: {}, localEvents: [] };
-}
-
-export function applyControlAction(item: RobotArmQueueItem, action: ControlAction, now: string): RobotArmQueueItem {
-    const { status } = controlTransitions[action];
-    return { ...item, status, updatedAt: now, ...(action === "stop" && { completedAt: now }) };
-}
-
-export function createLocalTask(
-    input: NewTaskInput,
-    tempId: number,
-    now: string,
-): { item: RobotArmQueueItem; job: PrintJob } {
-    const job: PrintJob = {
-        id: tempId,
-        printerId: input.printerId,
-        userId: null,
-        fileName: input.file.name,
-        filePath: "",
-        fileSize: String(input.file.size),
-        status: "queued",
-        progress: null,
-        timeRemaining: null,
-        timeElapsed: null,
-        startedAt: null,
-        completedAt: null,
-        queuePosition: null,
-        estimatedTime: null,
-        material: null,
-        currentLayer: null,
-        totalLayers: null,
-        volume: null,
-        createdAt: now,
-        updatedAt: now,
-    };
-    const item: RobotArmQueueItem = {
-        id: tempId,
-        robotArmId: input.robotArmId,
-        printJobId: tempId,
-        printerId: input.printerId,
-        taskType: "pick_and_place",
-        status: "queued",
-        priority: input.priority,
-        quantity: input.quantity,
-        estimatedDuration: 0,
-        startedAt: null,
-        completedAt: null,
-        createdAt: now,
-        updatedAt: now,
-    };
-    return { item, job };
 }
 
 export function armQueueReducer(state: ArmQueueState, action: ArmQueueAction): ArmQueueState {
