@@ -57,5 +57,12 @@
     server: {
       port: 3001,
       open: true,
+      proxy: {
+        // /api/printers -> http://localhost:5002/printers (Printfarm Manager)
+        '/api': {
+          target: 'http://localhost:5002',
+          rewrite: (path) => path.replace(/^\/api/, ''),
+        },
+      },
     },
   });

@@ -1,27 +1,12 @@
-import { useEffect, useState } from "react";
 import { Wifi, WifiOff } from "lucide-react";
 import { Progress } from "../../ui/progress";
-import type { RobotArmQueueItem } from "../types/robotArm";
-import type { BadgeLabelProps, ConnectionLabelProps, TaskProgressProps } from "../types/robotArmProps";
+import { useTaskProgress } from "../hooks/useTaskProgress";
 import { formatDuration } from "../lib/robotArmData";
+import type { Badge, RobotArmConnectionStatus, RobotArmQueueItem } from "../types/robotArm";
 
-function useNow(intervalMs = 1000): number {
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        const id = setInterval(() => setNow(Date.now()), intervalMs);
-        return () => clearInterval(id);
-    }, [intervalMs]);
-    return now;
-}
-
-export function useTaskProgress(item: RobotArmQueueItem, pausedMs = 0) {
-    const now = useNow();
-    if (!item.startedAt) return null;
-    const until = item.status === "paused" ? Date.parse(item.updatedAt) : now;
-    const elapsed = Math.max(0, Math.floor((until - Date.parse(item.startedAt) - pausedMs) / 1000));
-    const percent =
-        item.estimatedDuration > 0 ? Math.min(100, Math.round((elapsed / item.estimatedDuration) * 100)) : 100;
-    return { percent, remaining: item.estimatedDuration - elapsed };
+interface TaskProgressProps {
+    item: RobotArmQueueItem;
+    pausedMs?: number;
 }
 
 export function TaskProgress({ item, pausedMs }: TaskProgressProps) {
@@ -43,16 +28,22 @@ export function TaskProgress({ item, pausedMs }: TaskProgressProps) {
     );
 }
 
+interface BadgeLabelProps {
+    badge: Badge;
+    withDot?: boolean;
+}
+
 export function BadgeLabel({ badge, withDot = true }: BadgeLabelProps) {
     return (
-        <span
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-sm whitespace-nowrap"
-            style={{ color: badge.color, backgroundColor: badge.bg }}
-        >
-            {withDot && <span style={{ width: 6, height: 6, borderRadius: 9999, backgroundColor: badge.dot }} />}
+        <span className={`ra-badge ra-tone-${badge.tone}`}>
+            {withDot && <span className="ra-badge-dot" />}
             {badge.label}
         </span>
     );
+}
+
+interface ConnectionLabelProps {
+    connection: RobotArmConnectionStatus;
 }
 
 export function ConnectionLabel({ connection }: ConnectionLabelProps) {

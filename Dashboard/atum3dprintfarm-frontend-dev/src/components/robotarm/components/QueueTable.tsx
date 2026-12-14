@@ -1,7 +1,9 @@
+import { useMemo } from "react";
 import DataTable, { type TableColumn, type TableStyles } from "react-data-table-component";
 import { Trash2 } from "lucide-react";
 import { Card } from "../../ui/card";
 import { BadgeLabel } from "./RobotArmBadges";
+import { ConfirmDialog } from "./ConfirmDialog";
 import {
     actualDuration,
     describeTask,
@@ -13,26 +15,30 @@ import {
     taskTypeLabels,
 } from "../lib/robotArmData";
 import type { QueueRow } from "../types/robotArm";
-import type { QueueTableProps } from "../types/robotArmProps";
 
 export const tableStyles: TableStyles = {
-    table: { style: { backgroundColor: "#ffffff" } },
+    table: { style: { backgroundColor: "var(--ra-surface)" } },
     headRow: {
-        style: { minHeight: "48px", borderBottom: "1px solid #e2e8f0" },
+        style: { minHeight: "48px", borderBottom: "1px solid var(--ra-border)" },
     },
     headCells: {
-        style: { fontSize: "14px", fontWeight: 500, color: "#0f172a" },
+        style: { fontSize: "14px", fontWeight: 500, color: "var(--ra-text)" },
     },
     rows: {
         style: {
             minHeight: "60px",
             fontSize: "14px",
-            "&:not(:last-of-type)": { borderBottom: "1px solid #e2e8f0" },
+            "&:not(:last-of-type)": { borderBottom: "1px solid var(--ra-border)" },
         },
-        highlightOnHoverStyle: { backgroundColor: "#f8fafc", outline: "none" },
+        highlightOnHoverStyle: { backgroundColor: "var(--ra-surface-muted)", outline: "none" },
     },
-    pagination: { style: { borderTop: "1px solid #e2e8f0", color: "#475569" } },
+    pagination: { style: { borderTop: "1px solid var(--ra-border)", color: "var(--ra-text-muted)" } },
 };
+
+interface QueueTableProps {
+    rows: QueueRow[];
+    emptyText: string;
+}
 
 const queueColumns: TableColumn<QueueRow>[] = [
     { name: "#", selector: (row) => row.item.id, width: "64px" },
@@ -75,14 +81,29 @@ const queueColumns: TableColumn<QueueRow>[] = [
     },
 ];
 
+export function QueueTable({ rows, emptyText }: QueueTableProps) {
+    return (
+        <Card className="overflow-hidden">
+            <DataTable
+                columns={queueColumns}
+                data={rows}
+                keyField="id"
+                customStyles={tableStyles}
+                highlightOnHover
+                noDataComponent={<div className="p-6 text-slate-500">{emptyText}</div>}
+            />
+        </Card>
+    );
+}
+
 const armQueueStyles: TableStyles = {
     table: { style: { backgroundColor: "transparent" } },
     rows: {
         style: {
             minHeight: "64px",
             fontSize: "14px",
-            backgroundColor: "#f8fafc",
-            border: "1px solid #f1f5f9",
+            backgroundColor: "var(--ra-surface-muted)",
+            border: "1px solid var(--ra-surface-subtle)",
             borderRadius: "12px",
             marginBottom: "8px",
         },
@@ -98,49 +119,77 @@ function describeQueueDetails(row: QueueRow): string {
     ].join(" · ");
 }
 
-const armQueueColumns: TableColumn<QueueRow>[] = [
-    {
-        name: "#",
-        cell: (_row, index) => <span className="text-slate-400">{index + 1}</span>,
-        width: "56px",
-        center: true,
-    },
-    {
-        name: "Taak",
-        cell: (row) => (
-            <div className="min-w-0 py-2">
-                <div className="text-base text-slate-900">{describeTask(row)}</div>
-                <div className="text-sm text-slate-500">{describeQueueDetails(row)}</div>
-            </div>
-        ),
-        grow: 1,
-    },
-    {
-        name: "Status",
-        cell: (row) => <BadgeLabel badge={queueStatusConfig[row.item.status]} withDot={false} />,
-        width: "140px",
-        right: true,
-    },
-    {
-        name: "Acties",
-        cell: (row) => (
-            <button
-                type="button"
-                aria-label={`Verwijder taak ${row.item.id}`}
-                className="cursor-pointer rounded-md p-2 text-red-600 hover:bg-slate-100"
-            >
-                <Trash2 className="w-4 h-4" />
-            </button>
-        ),
-        width: "64px",
-        center: true,
-    },
-];
+interface RemoveTaskButtonProps {
+    row: QueueRow;
+    disabled: boolean;
+    onRemove: (id: number) => void;
+}
 
-export function ArmQueueTable({ rows, emptyText }: QueueTableProps) {
+function RemoveTaskButton({ row, disabled, onRemove }: RemoveTaskButtonProps) {
+    if (row.item.status !== "queued") return null;
+    return (
+        <ConfirmDialog
+            trigger={
+                <button
+                    type="button"
+                    disabled={disabled}
+                    aria-label={`Verwijder taak ${describeTask(row)}`}
+                    className="cursor-pointer rounded-md p-2 text-red-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    <Trash2 className="w-4 h-4" />
+                </button>
+            }
+            title="Taak verwijderen?"
+            description={<>“{describeTask(row)}” wordt uit de wachtrij verwijderd.</>}
+            confirmLabel="Verwijderen"
+            onConfirm={() => onRemove(row.item.id)}
+        />
+    );
+}
+
+interface ArmQueueTableProps extends QueueTableProps {
+    onRemove: (id: number) => void;
+    busy: boolean;
+}
+
+export function ArmQueueTable({ rows, emptyText, onRemove, busy }: ArmQueueTableProps) {
+    const columns = useMemo<TableColumn<QueueRow>[]>(
+        () => [
+            {
+                name: "#",
+                cell: (_row, index) => <span className="text-slate-400">{index + 1}</span>,
+                width: "56px",
+                center: true,
+            },
+            {
+                name: "Taak",
+                cell: (row) => (
+                    <div className="min-w-0 py-2">
+                        <div className="text-base text-slate-900">{describeTask(row)}</div>
+                        <div className="text-sm text-slate-500">{describeQueueDetails(row)}</div>
+                    </div>
+                ),
+                grow: 1,
+            },
+            {
+                name: "Status",
+                cell: (row) => <BadgeLabel badge={queueStatusConfig[row.item.status]} withDot={false} />,
+                width: "140px",
+                right: true,
+            },
+            {
+                name: "Acties",
+                cell: (row) => <RemoveTaskButton row={row} disabled={busy} onRemove={onRemove} />,
+                width: "64px",
+                center: true,
+            },
+        ],
+        [busy, onRemove],
+    );
+
     return (
         <DataTable
-            columns={armQueueColumns}
+            columns={columns}
             data={rows}
             keyField="id"
             customStyles={armQueueStyles}
@@ -209,20 +258,5 @@ export function HistoryTable({ rows, emptyText }: QueueTableProps) {
             paginationPerPage={10}
             noDataComponent={<div className="p-6 text-slate-500">{emptyText}</div>}
         />
-    );
-}
-
-export function QueueTable({ rows, emptyText }: QueueTableProps) {
-    return (
-        <Card className="overflow-hidden">
-            <DataTable
-                columns={queueColumns}
-                data={rows}
-                keyField="id"
-                customStyles={tableStyles}
-                highlightOnHover
-                noDataComponent={<div className="p-6 text-slate-500">{emptyText}</div>}
-            />
-        </Card>
     );
 }

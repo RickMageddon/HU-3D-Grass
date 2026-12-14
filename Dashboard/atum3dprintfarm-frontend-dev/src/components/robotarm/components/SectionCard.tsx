@@ -1,5 +1,13 @@
+import type { ReactNode } from "react";
 import { Card } from "../../ui/card";
-import type { SectionCardProps } from "../types/robotArmProps";
+
+interface SectionCardProps {
+    title: string;
+    description?: string;
+    icon?: ReactNode;
+    action?: ReactNode;
+    children: ReactNode;
+}
 
 export function SectionCard({ title, description, icon, action, children }: SectionCardProps) {
     return (

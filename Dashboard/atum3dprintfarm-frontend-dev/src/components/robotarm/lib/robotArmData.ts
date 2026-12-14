@@ -3,40 +3,39 @@ import type {
     ActivityEventKind,
     ArmRow,
     Badge,
+    Lookups,
+    PrintJob,
+    PrinterSummary,
     QueueEntry,
     QueueRow,
     RobotArm,
-    RobotArmData,
     RobotArmOperationalStatus,
     RobotArmQueueItem,
     RobotArmQueuePriority,
     RobotArmQueueStatus,
     RobotArmTaskType,
 } from "../types/robotArm";
-import robotArmData from "../data/robotArms.json";
-
-export const data = robotArmData as RobotArmData;
 
 export const statusConfig: Record<RobotArmOperationalStatus, Badge> = {
-    active: { label: "Actief", color: "#15803d", bg: "#f0fdf4", dot: "#22c55e" },
-    idle: { label: "Inactief", color: "#475569", bg: "#f1f5f9", dot: "#94a3b8" },
-    paused: { label: "Gepauzeerd", color: "#b45309", bg: "#fffbeb", dot: "#f59e0b" },
-    error: { label: "Fout", color: "#b91c1c", bg: "#fef2f2", dot: "#ef4444" },
+    active: { label: "Actief", tone: "success" },
+    idle: { label: "Inactief", tone: "neutral" },
+    paused: { label: "Gepauzeerd", tone: "warning" },
+    error: { label: "Fout", tone: "danger" },
 };
 
 export const queueStatusConfig: Record<RobotArmQueueStatus, Badge> = {
-    queued: { label: "In wachtrij", color: "#1d4ed8", bg: "#eff6ff", dot: "#3b82f6" },
-    active: { label: "Bezig", color: "#15803d", bg: "#f0fdf4", dot: "#22c55e" },
-    paused: { label: "Gepauzeerd", color: "#b45309", bg: "#fffbeb", dot: "#f59e0b" },
-    completed: { label: "Voltooid", color: "#475569", bg: "#f1f5f9", dot: "#94a3b8" },
-    failed: { label: "Mislukt", color: "#b91c1c", bg: "#fef2f2", dot: "#ef4444" },
-    cancelled: { label: "Geannuleerd", color: "#475569", bg: "#f1f5f9", dot: "#cbd5e1" },
+    queued: { label: "In wachtrij", tone: "info" },
+    active: { label: "Bezig", tone: "success" },
+    paused: { label: "Gepauzeerd", tone: "warning" },
+    completed: { label: "Voltooid", tone: "neutral" },
+    failed: { label: "Mislukt", tone: "danger" },
+    cancelled: { label: "Geannuleerd", tone: "muted" },
 };
 
 export const priorityConfig: Record<RobotArmQueuePriority, Badge> = {
-    high: { label: "Hoog", color: "#b91c1c", bg: "#fef2f2", dot: "#ef4444" },
-    normal: { label: "Normaal", color: "#475569", bg: "#f1f5f9", dot: "#94a3b8" },
-    low: { label: "Laag", color: "#64748b", bg: "#f8fafc", dot: "#cbd5e1" },
+    high: { label: "Hoog", tone: "danger" },
+    normal: { label: "Normaal", tone: "neutral" },
+    low: { label: "Laag", tone: "muted" },
 };
 
 export const taskTypeLabels: Record<RobotArmTaskType, string> = {
@@ -48,14 +47,24 @@ export const taskTypeLabels: Record<RobotArmTaskType, string> = {
 
 export const priorityRank: Record<RobotArmQueuePriority, number> = { high: 0, normal: 1, low: 2 };
 
-const jobsById = new Map(data.printJobs.map((j) => [j.id, j]));
-const printersById = new Map(data.printers.map((p) => [p.id, p]));
+export const finishedStatuses: readonly RobotArmQueueStatus[] = ["completed", "failed", "cancelled"];
 
-export function toEntry(item: RobotArmQueueItem): QueueEntry {
+export function isFinished(item: RobotArmQueueItem): boolean {
+    return finishedStatuses.includes(item.status);
+}
+
+export function createLookups(jobs: PrintJob[], printers: PrinterSummary[]): Lookups {
+    return {
+        jobsById: new Map(jobs.map((j) => [j.id, j])),
+        printersById: new Map(printers.map((p) => [p.id, p])),
+    };
+}
+
+export function toEntry(item: RobotArmQueueItem, lookups: Lookups): QueueEntry {
     return {
         item,
-        job: item.printJobId != null ? jobsById.get(item.printJobId) : undefined,
-        printer: item.printerId != null ? printersById.get(item.printerId) : undefined,
+        job: item.printJobId != null ? lookups.jobsById.get(item.printJobId) : undefined,
+        printer: item.printerId != null ? lookups.printersById.get(item.printerId) : undefined,
     };
 }
 
@@ -63,49 +72,66 @@ export function toQueueRows(entries: QueueEntry[], armName?: string): QueueRow[]
     return entries.map((entry) => ({ ...entry, id: entry.item.id, armName }));
 }
 
-const finishedStatuses: RobotArmQueueStatus[] = ["completed", "failed", "cancelled"];
-
-export function queueForArm(armId: number): RobotArmQueueItem[] {
-    return data.robotArmQueue.filter((q) => q.robotArmId === armId);
+export function queueForArm(queue: RobotArmQueueItem[], armId: number): RobotArmQueueItem[] {
+    return queue.filter((q) => q.robotArmId === armId);
 }
 
-export function buildRow(arm: RobotArm, queue: RobotArmQueueItem[] = queueForArm(arm.id)): ArmRow {
-    const current = queue.find((q) => q.status === "active") ?? queue.find((q) => q.status === "paused");
-    const upcoming = queue
+export function findCurrentTask(queue: RobotArmQueueItem[]): RobotArmQueueItem | undefined {
+    return queue.find((q) => q.status === "active") ?? queue.find((q) => q.status === "paused");
+}
+
+export function deriveOperationalStatus(
+    reported: RobotArmOperationalStatus,
+    current: RobotArmQueueItem | undefined,
+): RobotArmOperationalStatus {
+    if (reported === "error") return "error";
+    if (!current) return "idle";
+    return current.status === "paused" ? "paused" : "active";
+}
+
+export function sortUpcoming(queue: RobotArmQueueItem[]): RobotArmQueueItem[] {
+    return queue
         .filter((q) => q.status === "queued")
-        .sort((a, b) => priorityRank[a.priority] - priorityRank[b.priority] || a.createdAt.localeCompare(b.createdAt))
-        .map(toEntry);
-    const history = queue
-        .filter((q) => finishedStatuses.includes(q.status))
-        .sort((a, b) => (b.completedAt ?? b.updatedAt).localeCompare(a.completedAt ?? a.updatedAt))
-        .map(toEntry);
+        .sort((a, b) => priorityRank[a.priority] - priorityRank[b.priority] || a.createdAt.localeCompare(b.createdAt));
+}
+
+export function sortHistory(queue: RobotArmQueueItem[]): RobotArmQueueItem[] {
+    return queue
+        .filter(isFinished)
+        .sort((a, b) => (b.completedAt ?? b.updatedAt).localeCompare(a.completedAt ?? a.updatedAt));
+}
+
+export function buildRow(arm: RobotArm, queue: RobotArmQueueItem[], lookups: Lookups): ArmRow {
+    const current = findCurrentTask(queue);
     const relevant = queue.filter((q) => q.status !== "cancelled");
     return {
         id: arm.id,
-        arm,
-        currentTask: current ? toEntry(current) : undefined,
-        upcoming,
-        history,
+        arm: { ...arm, operationalStatus: deriveOperationalStatus(arm.operationalStatus, current) },
+        currentTask: current ? toEntry(current, lookups) : undefined,
+        upcoming: sortUpcoming(queue).map((q) => toEntry(q, lookups)),
+        history: sortHistory(queue).map((q) => toEntry(q, lookups)),
         doneCount: relevant.filter((q) => q.status === "completed").length,
         totalCount: relevant.length,
     };
 }
 
-export function buildActivityLog(queue: RobotArmQueueItem[]): ActivityEvent[] {
+export function buildActivityLog(queue: RobotArmQueueItem[], lookups: Lookups): ActivityEvent[] {
     const events: ActivityEvent[] = [];
     for (const item of queue) {
-        const entry = toEntry(item);
+        const entry = toEntry(item, lookups);
         const push = (kind: ActivityEventKind, timestamp: string | null) => {
             if (timestamp) events.push({ id: `${item.id}-${kind}`, kind, timestamp, entry });
         };
         push("created", item.createdAt);
         push("started", item.startedAt);
         if (item.status === "paused") push("paused", item.updatedAt);
-        if (finishedStatuses.includes(item.status)) {
-            push(item.status as ActivityEventKind, item.completedAt ?? item.updatedAt);
-        }
+        if (isFinished(item)) push(item.status as ActivityEventKind, item.completedAt ?? item.updatedAt);
     }
-    return events.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+    return sortNewestFirst(events);
+}
+
+export function sortNewestFirst<T extends { timestamp: string }>(events: T[]): T[] {
+    return [...events].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
 }
 
 export function actualDuration(item: RobotArmQueueItem): number | null {
@@ -120,6 +146,7 @@ export function describeTask(entry: QueueEntry | undefined): string {
 }
 
 export function formatDuration(seconds: number): string {
+    if (seconds <= 0) return "onbekend";
     const h = Math.floor(seconds / 3600);
     const m = Math.floor((seconds % 3600) / 60);
     const s = seconds % 60;

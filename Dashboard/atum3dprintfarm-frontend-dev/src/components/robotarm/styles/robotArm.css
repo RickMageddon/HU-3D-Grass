@@ -1,0 +1,49 @@
+:root {
+    --ra-border: #e2e8f0;
+    --ra-surface: #ffffff;
+    --ra-surface-muted: #f8fafc;
+    --ra-surface-subtle: #f1f5f9;
+    --ra-text: #0f172a;
+    --ra-text-muted: #475569;
+}
+
+.ra-tone-success { --tone-fg: #15803d; --tone-bg: #f0fdf4; --tone-dot: #22c55e; }
+.ra-tone-neutral { --tone-fg: #475569; --tone-bg: #f1f5f9; --tone-dot: #94a3b8; }
+.ra-tone-warning { --tone-fg: #b45309; --tone-bg: #fffbeb; --tone-dot: #f59e0b; }
+.ra-tone-danger  { --tone-fg: #b91c1c; --tone-bg: #fef2f2; --tone-dot: #ef4444; }
+.ra-tone-info    { --tone-fg: #1d4ed8; --tone-bg: #eff6ff; --tone-dot: #3b82f6; }
+.ra-tone-muted   { --tone-fg: #64748b; --tone-bg: #f8fafc; --tone-dot: #cbd5e1; }
+
+.ra-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.5rem;
+    border-radius: 0.375rem;
+    font-size: 0.875rem;
+    white-space: nowrap;
+    color: var(--tone-fg);
+    background-color: var(--tone-bg);
+}
+
+.ra-badge-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 9999px;
+    background-color: var(--tone-dot);
+}
+
+.ra-wrap {
+    flex-wrap: wrap;
+}
+
+.ra-icon-bubble {
+    color: var(--tone-fg);
+    background-color: var(--tone-bg);
+}
+
+@media (width >= 40rem) {
+    .ra-tiles {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}

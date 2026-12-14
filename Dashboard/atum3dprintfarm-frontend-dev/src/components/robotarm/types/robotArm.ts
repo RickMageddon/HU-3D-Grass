@@ -81,11 +81,16 @@ export interface RobotArmData {
     robotArmQueue: RobotArmQueueItem[];
 }
 
+export type BadgeTone = "success" | "neutral" | "warning" | "danger" | "info" | "muted";
+
 export interface Badge {
     label: string;
-    color: string;
-    bg: string;
-    dot: string;
+    tone: BadgeTone;
+}
+
+export interface Lookups {
+    jobsById: Map<number, PrintJob>;
+    printersById: Map<number, PrinterSummary>;
 }
 
 export interface QueueEntry {
@@ -99,7 +104,15 @@ export interface QueueRow extends QueueEntry {
     armName?: string;
 }
 
-export type ActivityEventKind = "created" | "started" | "paused" | "resumed" | "completed" | "failed" | "cancelled";
+export type ActivityEventKind =
+    | "created"
+    | "started"
+    | "paused"
+    | "resumed"
+    | "completed"
+    | "failed"
+    | "cancelled"
+    | "removed";
 
 export interface ActivityEvent {
     id: string;
@@ -116,4 +129,12 @@ export interface ArmRow {
     history: QueueEntry[];
     doneCount: number;
     totalCount: number;
+}
+
+export interface NewTaskInput {
+    robotArmId: number;
+    file: File;
+    printerId: number;
+    quantity: number;
+    priority: RobotArmQueuePriority;
 }
