@@ -1,7 +1,7 @@
 class Rack:
     def __init__(self):
-        self.RACKSPOTS = {1 : [1,2,3], 2: [4, 5, 6]}
-        self.USEDSPOTS = {1, 6}
+        self.RACKSPOTS = {1 : [1,2], 2: [3, 4]}
+        self.USEDSPOTS = set()
 
     def getRackSpot(self, printer):
         spots = self.RACKSPOTS[printer]
