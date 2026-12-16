@@ -1,18 +1,21 @@
 from fastapi import FastAPI
 from Robotarm import FanucRobot
-from RobotarmController import RobotArmController
+from RobotarmController import RobotarmController
 from Rack import Rack
 from collections import deque
 import threading
+from robotarm_test import RobotarmTester
 
 job_queue = deque()
 
 app = FastAPI()
 
-robot = FanucRobot("10.0.6.10")
+robot = FanucRobot("192.168.50.25")
+# 192.168.50.25
+# robot = RobotarmTester()
 cleanRack = Rack()
 usedRack = Rack()
-controller = RobotArmController(job_queue, robot, cleanRack, usedRack)
+controller = RobotarmController(job_queue, robot, cleanRack, usedRack)
 worker_thread = threading.Thread(
     target=controller.process_queue,
     daemon=True
@@ -36,6 +39,17 @@ def status():
         "alarms": robot.alarms(),
     }
 
+@app.get("/lastError")
+def lastError():
+    return RobotarmController.getLastError()
+
+@app.get("/emptyPrinters")
+def emptyPrinters():
+    return RobotarmController.getEmptyPrinters()
+
+@app.get("/getQueue")
+def getQueue():
+    return RobotarmController.getQueue()
 
 @app.post("/printer_done/{printer}")
 def printer_done(printer: int):
@@ -49,10 +63,12 @@ def newPlate(printer: int):
 @app.post("/pause")
 def pause():
     job_queue.appendleft("pause")
+    print(job_queue)
 
 @app.post("/unpause")
 def unpause():
     job_queue.appendleft("unpause")
+    print(job_queue)
 
 @app.post("/clearRack/{rack}")
 def clearrack(rack):
