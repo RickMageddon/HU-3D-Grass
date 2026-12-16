@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import DataTable, { type TableColumn, type TableStyles } from "react-data-table-component";
-import { Trash2 } from "lucide-react";
+import { Play, Trash2 } from "lucide-react";
 import { Card } from "../../ui/card";
 import { BadgeLabel } from "./RobotArmBadges";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -147,12 +147,38 @@ function RemoveTaskButton({ row, disabled, onRemove }: RemoveTaskButtonProps) {
     );
 }
 
-interface ArmQueueTableProps extends QueueTableProps {
-    onRemove: (id: number) => void;
-    busy: boolean;
+interface StartTaskButtonProps {
+    row: QueueRow;
+    disabled: boolean;
+    armBusy: boolean;
+    onStart: (id: number) => void;
 }
 
-export function ArmQueueTable({ rows, emptyText, onRemove, busy }: ArmQueueTableProps) {
+function StartTaskButton({ row, disabled, armBusy, onStart }: StartTaskButtonProps) {
+    if (row.item.status !== "queued") return null;
+    const label = armBusy ? "De robotarm is al bezig met een taak" : `Start taak ${describeTask(row)}`;
+    return (
+        <button
+            type="button"
+            disabled={disabled || armBusy}
+            onClick={() => onStart(row.item.id)}
+            aria-label={label}
+            title={label}
+            className="cursor-pointer rounded-md p-2 text-green-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+            <Play className="w-4 h-4" />
+        </button>
+    );
+}
+
+interface ArmQueueTableProps extends QueueTableProps {
+    onStart: (id: number) => void;
+    onRemove: (id: number) => void;
+    busy: boolean;
+    armBusy: boolean;
+}
+
+export function ArmQueueTable({ rows, emptyText, onStart, onRemove, busy, armBusy }: ArmQueueTableProps) {
     const columns = useMemo<TableColumn<QueueRow>[]>(
         () => [
             {
@@ -179,12 +205,17 @@ export function ArmQueueTable({ rows, emptyText, onRemove, busy }: ArmQueueTable
             },
             {
                 name: "Acties",
-                cell: (row) => <RemoveTaskButton row={row} disabled={busy} onRemove={onRemove} />,
-                width: "64px",
+                cell: (row) => (
+                    <div className="flex items-center gap-1">
+                        <StartTaskButton row={row} disabled={busy} armBusy={armBusy} onStart={onStart} />
+                        <RemoveTaskButton row={row} disabled={busy} onRemove={onRemove} />
+                    </div>
+                ),
+                width: "104px",
                 center: true,
             },
         ],
-        [busy, onRemove],
+        [busy, armBusy, onStart, onRemove],
     );
 
     return (
