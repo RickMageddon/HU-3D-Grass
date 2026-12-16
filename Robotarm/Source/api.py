@@ -39,17 +39,21 @@ def status():
         "alarms": robot.alarms(),
     }
 
+@app.get("/paused")
+def paused():
+    return controller.paused
+
 @app.get("/lastError")
 def lastError():
-    return RobotarmController.getLastError()
+    return controller.getLastError()
 
 @app.get("/emptyPrinters")
 def emptyPrinters():
-    return RobotarmController.getEmptyPrinters()
+    return controller.getEmptyPrinters()
 
 @app.get("/getQueue")
 def getQueue():
-    return RobotarmController.getQueue()
+    return controller.getQueue()
 
 @app.post("/printer_done/{printer}")
 def printer_done(printer: int):
