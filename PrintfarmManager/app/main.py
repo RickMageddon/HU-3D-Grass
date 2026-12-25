@@ -1,12 +1,14 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .models import PrinterCreate, PrinterOut
+from app.services.upload import save_upload
+
 
 # ---------- settings (reads DATABASE_URL from the environment or .env) ----------
 class Settings(BaseSettings):
@@ -46,6 +48,16 @@ async def health():
         raise HTTPException(status_code=503, detail="database unavailable")
     return {"status": "ok", "db": "ok"}
 
+# Print file upload endpoint
+@app.post("/upload/stream")
+async def upload_stream(file: UploadFile = File(...)):
+
+    filename = await save_upload(file)
+
+    return {
+        "filename": filename,
+        "message": "Upload successful"
+    }
 
 @app.get("/printers", response_model=list[PrinterOut])
 async def list_printers():
