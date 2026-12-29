@@ -5,9 +5,10 @@ from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pathlib import Path
 
 from .models import PrinterCreate, PrinterOut
-from app.services.upload import save_upload
+from app.services.upload import UPLOAD_DIR, save_upload, extract_upload
 
 
 # ---------- settings (reads DATABASE_URL from the environment or .env) ----------
@@ -25,7 +26,6 @@ pool = AsyncConnectionPool(
     open=False,
     kwargs={"row_factory": dict_row},
 )
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -51,12 +51,17 @@ async def health():
 # Print file upload endpoint
 @app.post("/upload/stream")
 async def upload_stream(file: UploadFile = File(...)):
-
+    # upload file
     filename = await save_upload(file)
+
+    # extract print data
+    file_path = UPLOAD_DIR / filename
+    print_data = extract_upload(file_path)
 
     return {
         "filename": filename,
-        "message": "Upload successful"
+        "message": "Upload successful",
+        "print_data": print_data
     }
 
 @app.get("/printers", response_model=list[PrinterOut])
